@@ -13,6 +13,7 @@ from email_delivery import email_configured
 
 WAITLIST_ROLES = ("passenger", "driver", "fleet_owner")
 WAITLIST_GLOBAL_LIMIT_PER_MINUTE = 120
+CampaignSource = Literal["flyer", "snapchat", "reddit", "instagram", "partner"]
 _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 _PHONE_RE = re.compile(r"^[+\d ()-]{8,30}$")
 
@@ -23,6 +24,7 @@ class MarketingWaitlistRequest(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     city: str = Field(min_length=2, max_length=100)
     role: Literal["passenger", "driver", "fleet_owner"]
+    campaign_source: Optional[CampaignSource] = None
     # Honeypot. Real UI leaves this blank.
     website: Optional[str] = Field(default="", max_length=200)
 
@@ -121,6 +123,8 @@ def install_marketing_waitlist(api, db, confirmation=None, require_admin=None, a
             "consent_context": "beta_interest",
             "created_at": now,
         }
+        if body.campaign_source:
+            document["campaign_source"] = body.campaign_source
 
         try:
             await db.beta_waitlist.update_one(
@@ -159,12 +163,15 @@ def install_marketing_waitlist(api, db, confirmation=None, require_admin=None, a
         limit: int = Query(default=50, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
         current=Depends(require_admin),
+        campaign_source: Optional[CampaignSource] = None,
     ):
         query = {}
         if role:
             query["role"] = role
         if status:
             query["status"] = status
+        if campaign_source:
+            query["campaign_source"] = campaign_source
         total = await db.beta_waitlist.count_documents(query)
         entries = []
         async for record in db.beta_waitlist.find(query, {"_id": 0}).sort("created_at", -1).skip(offset).limit(limit):
