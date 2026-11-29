@@ -98,3 +98,26 @@ def test_filters_pagination_status_and_audit():
     assert client.get('/api/admin/beta-waitlist?status=contacted', headers=headers).json()['total'] == 1
     assert client.patch(f'/api/admin/beta-waitlist/{identity}', json={'status': 'approved'}, headers=headers).status_code == 422
     assert client.patch('/api/admin/beta-waitlist/missing', json={'status': 'contacted'}, headers=headers).status_code == 404
+
+
+def test_campaign_filter_counts_the_first_registration_once():
+    client, _, _ = make_client()
+    headers = {'Authorization': 'Bearer admin'}
+    for source in ('flyer', 'snapchat'):
+        response = client.post('/api/marketing/waitlist', json=valid_payload(campaign_source=source))
+        assert response.status_code == 201
+        assert 'campaign_source' not in response.json()
+
+    assert client.post('/api/marketing/waitlist', json=valid_payload(role='driver')).status_code == 201
+    invalid = client.post('/api/marketing/waitlist', json=valid_payload(campaign_source='unrecognized'))
+    assert invalid.status_code == 422
+
+    result = client.get('/api/admin/beta-waitlist?campaign_source=flyer', headers=headers).json()
+    assert result['total'] == 1
+    assert result['items'][0]['campaign_source'] == 'flyer'
+    assert result['items'][0]['submission_count'] == 2
+    assert client.get('/api/admin/beta-waitlist?campaign_source=snapchat', headers=headers).json()['total'] == 0
+
+    legacy = client.get('/api/admin/beta-waitlist?role=driver', headers=headers).json()
+    assert legacy['total'] == 1
+    assert 'campaign_source' not in legacy['items'][0]

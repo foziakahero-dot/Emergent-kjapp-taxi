@@ -150,6 +150,11 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
     setStatus("submitting");
     setMessage("");
 
+    const attribution = new URLSearchParams(window.location.search);
+    const campaignSource = attribution.get("utm_campaign") === "oslo_beta"
+      ? attribution.get("utm_source")
+      : null;
+
     try {
       const response = await fetch("/api/waitlist", {
         method: "POST",
@@ -162,6 +167,7 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
           city: form.city.trim(),
           role: form.role,
           website: form.website,
+          campaign_source: campaignSource || undefined,
         }),
       });
 

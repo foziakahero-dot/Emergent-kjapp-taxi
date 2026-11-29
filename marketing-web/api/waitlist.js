@@ -1,4 +1,5 @@
 const ALLOWED_ROLES = new Set(['passenger', 'driver', 'fleet_owner']);
+const CAMPAIGN_SOURCES = new Set(['flyer', 'snapchat', 'reddit', 'instagram', 'partner']);
 
 function send(res, status, body) {
   res.status(status).setHeader('Content-Type', 'application/json; charset=utf-8').send(JSON.stringify(body));
@@ -28,6 +29,7 @@ export default async function handler(req, res) {
   const city = typeof fields.city === 'string' ? fields.city.trim() : '';
   const role = String(fields.role || '');
   const website = typeof fields.website === 'string' ? fields.website.trim() : '';
+  const campaignSource = CAMPAIGN_SOURCES.has(fields.campaign_source) ? fields.campaign_source : undefined;
 
   if (
     name.length < 2 || name.length > 100 ||
@@ -61,7 +63,7 @@ export default async function handler(req, res) {
         'Content-Type': 'application/json',
         'X-KJAPP-Source': 'kjappapp.no',
       },
-      body: JSON.stringify({ name, phone, email, city, role, website }),
+      body: JSON.stringify({ name, phone, email, city, role, website, campaign_source: campaignSource }),
       signal: controller.signal,
     });
 
