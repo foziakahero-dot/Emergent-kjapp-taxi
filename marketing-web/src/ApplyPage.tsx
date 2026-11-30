@@ -2,13 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { createFleetDraft, submitFleetApplication, uploadFleetDocument, type FleetDraft, type UploadedDocument } from './api';
 import { useServiceFee, serviceFeeLabel } from './platformConfig';
+import { CONTACT_EMAIL } from './siteConfig';
 
 const FLEET_URL = 'https://fleet.snarapp.no';
-const EMAILS = {
-  support: 'support@kjappapp.no',
-  fleet: 'fleet@kjappapp.no',
-  partner: 'partner@kjappapp.no',
-};
 
 const REQUIRED_DOCS = [
   { key: 'firmaattest', label: 'Firmaattest', detail: 'Fra Brønnøysundregistrene' },
@@ -147,7 +143,7 @@ export function ApplyPage() {
           <Link to="/">Forside</Link>
           <Link to="/loyvehaver">Løyvehavere</Link>
           <a href={FLEET_URL}>Fleet Panel</a>
-          <a href={`mailto:${EMAILS.partner}`}>Kontakt</a>
+          <a href={`mailto:${CONTACT_EMAIL}`}>Kontakt</a>
         </nav>
       </header>
 
@@ -241,7 +237,7 @@ export function ApplyPage() {
           <article className="apply2-info-highlight">
             <h3>Trenger du hjelp?</h3>
             <p>Kontakt partnerteamet hvis noe stopper i søknaden.</p>
-            <a href={`mailto:${EMAILS.partner}`}>{EMAILS.partner}</a>
+            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
           </article>
         </aside>
       </section>

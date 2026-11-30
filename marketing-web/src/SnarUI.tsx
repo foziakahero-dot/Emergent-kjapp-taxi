@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { CONTACT_EMAIL } from "./siteConfig";
 
 /** Customer BrandBadge: same glyph, radius and gradient. */
 export function SnarMark({ size = 40 }: { size?: number }) {
@@ -159,10 +160,6 @@ export function Header({
     </header>
   );
 }
-const contacts = [
-  ["Generelt", "hei"], ["Kundeservice", "support"], ["Sjåfører", "driver"],
-  ["Flåte", "fleet"], ["Partnerskap", "partner"], ["Personvern", "privacy"],
-];
 export function Footer() {
   return (
     <footer className="snar-footer snar-shell">
@@ -178,11 +175,9 @@ export function Footer() {
         <a href="https://fleet.snarapp.no/login">Fleet Panel</a>
       </nav>
       <div className="snar-contacts">
-        {contacts.map(([label, name]) => (
-          <a key={name} href={`mailto:${name}@kjappapp.no`}>
-            <span>{label}</span><strong>{name}@kjappapp.no</strong>
-          </a>
-        ))}
+        <a href={`mailto:${CONTACT_EMAIL}`}>
+          <span>Kontakt SNAR</span><strong>{CONTACT_EMAIL}</strong>
+        </a>
       </div>
       <div className="snar-footer-meta">
         <span>© 2026 SNAR · NexoraHub AS</span>

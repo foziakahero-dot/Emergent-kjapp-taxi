@@ -1,4 +1,5 @@
 import { Card, Footer, Header } from "./SnarUI";
+import { CONTACT_EMAIL } from "./siteConfig";
 
 /* Restore the existing beta legal-route notice; no legal terms are invented. */
 export default function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
@@ -19,15 +20,7 @@ export default function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
             {privacy ? "Personvernkontakt" : "Spørsmål om vilkår"}
           </strong>
           <p>
-            <a
-              href={
-                privacy
-                  ? "mailto:privacy@kjappapp.no"
-                  : "mailto:support@kjappapp.no"
-              }
-            >
-              {privacy ? "privacy@kjappapp.no" : "support@kjappapp.no"}
-            </a>
+            <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
           </p>
         </Card>
         <p>
