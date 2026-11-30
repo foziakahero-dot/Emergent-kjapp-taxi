@@ -4,7 +4,7 @@ import PremiumHome from "./PremiumHome";
 import { TripSharePage } from "./TripSharePage";
 import LegalPage from "./LegalPage";
 import { Card, Footer, Header } from "./SnarUI";
-import { contactEmail, FLEET_URL } from "./siteConfig";
+import { CONTACT_EMAIL, FLEET_URL } from "./siteConfig";
 import { useServiceFee, serviceFeeLabel } from './platformConfig';
 
 const onboardingSteps = [
@@ -108,7 +108,7 @@ function PartnerPage() {
           <p>Send én søknad med virksomhet og dokumenter. Etter godkjenning får du din egen Fleet-portal og kan invitere sjåfører.</p>
           <div className="snar-actions">
             <Link className="snar-btn snar-btn-primary" to="/loyvehaver/soknad">Start søknaden</Link>
-            <a className="snar-btn snar-btn-secondary" href={`mailto:${contactEmail("partner")}`}>Kontakt partnerteamet</a>
+            <a className="snar-btn snar-btn-secondary" href={`mailto:${CONTACT_EMAIL}`}>Kontakt partnerteamet</a>
           </div>
         </section>
       </main>

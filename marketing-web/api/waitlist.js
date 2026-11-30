@@ -45,10 +45,10 @@ export default async function handler(req, res) {
   try {
     endpoint = new URL(`${apiBase}/marketing/waitlist`);
   } catch {
-    return send(res, 503, { error: 'Ventelisten er ikke tilgjengelig akkurat nå. Kontakt support@kjappapp.no.' });
+    return send(res, 503, { error: 'Ventelisten er ikke tilgjengelig akkurat nå. Kontakt post@snarapp.no.' });
   }
   if (endpoint.protocol !== 'https:') {
-    return send(res, 503, { error: 'Ventelisten er ikke tilgjengelig akkurat nå. Kontakt support@kjappapp.no.' });
+    return send(res, 503, { error: 'Ventelisten er ikke tilgjengelig akkurat nå. Kontakt post@snarapp.no.' });
   }
 
   const controller = new AbortController();

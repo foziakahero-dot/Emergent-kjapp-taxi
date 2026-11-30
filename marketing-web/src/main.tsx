@@ -6,12 +6,11 @@ import App from "./App";
 import HelpPage from "./HelpPage";
 import { setPageSeo } from "./seo";
 import CookieConsent from "./CookieConsent";
-import { contactEmail, PUBLIC_SITE_URL } from "./siteConfig";
+import { CONTACT_EMAIL, PUBLIC_SITE_URL } from "./siteConfig";
 import "./snar-tokens.css";
 import "./production-readiness.css";
 import "./snar-landing.css";
 
-const SUPPORT_EMAIL = contactEmail("support");
 const canonical = (path = "/") => `${PUBLIC_SITE_URL}${path === "/" ? "/" : path}`;
 
 function RouteMetadata() {
@@ -109,7 +108,7 @@ function SupportFooterPortal() {
   return createPortal(
     <div className="mk-support-footer" aria-label="SNAR support">
       <Link to="/help">Hjelp & support</Link>
-      <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
+      <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
     </div>,
     target,
   );

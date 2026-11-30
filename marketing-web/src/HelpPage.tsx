@@ -1,9 +1,8 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { setPageSeo } from './seo';
+import { CONTACT_EMAIL } from './siteConfig';
 import './help.css';
-
-const SUPPORT_EMAIL = 'support@kjappapp.no';
 
 const faq = [
   ['Hva er SNAR?', 'SNAR er en norsk mobilitetsplattform for enkel bestilling av persontransport. Du bestiller bil med sjåfør, følger sjåføren og betaler direkte i appen.'],
@@ -61,7 +60,7 @@ export default function HelpPage() {
       'Sendt fra snarapp.no/help',
     ].join('\n');
 
-    window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    window.location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   };
 
   return (
@@ -71,7 +70,7 @@ export default function HelpPage() {
         <nav aria-label="Hjelpemeny">
           <Link to="/">Forside</Link>
           <Link to="/loyvehaver">Løyvehaver</Link>
-          <a href={`mailto:${SUPPORT_EMAIL}`}>E-post support</a>
+          <a href={`mailto:${CONTACT_EMAIL}`}>E-post support</a>
           <a href="#faq">Spørsmål om SNAR</a>
         </nav>
       </header>
@@ -80,11 +79,11 @@ export default function HelpPage() {
         <div>
           <span className="help-kicker">SNAR SUPPORT</span>
           <h1>Hva kan vi<br />hjelpe deg med?</h1>
-          <p>Velg hva saken gjelder og beskriv problemet. E-posten blir automatisk adressert til <strong>{SUPPORT_EMAIL}</strong>.</p>
+          <p>Velg hva saken gjelder og beskriv problemet. E-posten blir automatisk adressert til <strong>{CONTACT_EMAIL}</strong>.</p>
         </div>
         <aside className="help-status">
           <span className="help-status-dot" />
-          <div><small>SUPPORTKANAL</small><strong>{SUPPORT_EMAIL}</strong><p>For kunde-, sjåfør- og partnerhenvendelser.</p></div>
+          <div><small>SUPPORTKANAL</small><strong>{CONTACT_EMAIL}</strong><p>For kunde-, sjåfør- og partnerhenvendelser.</p></div>
         </aside>
       </section>
 
@@ -158,7 +157,7 @@ export default function HelpPage() {
 
       <footer className="help-footer help-shell">
         <div><Wordmark /><p>SNAR er en norsk mobilitetsplattform for enkel bestilling av persontransport.</p></div>
-        <nav><Link to="/">Forside</Link><Link to="/loyvehaver">Løyvehaver</Link><a href={`mailto:${SUPPORT_EMAIL}`}>support@kjappapp.no</a></nav>
+        <nav><Link to="/">Forside</Link><Link to="/loyvehaver">Løyvehaver</Link><a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></nav>
         <span>© 2026 SNAR · NexoraHub AS</span>
       </footer>
     </main>

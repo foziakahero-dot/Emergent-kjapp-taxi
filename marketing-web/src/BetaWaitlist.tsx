@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { CONTACT_EMAIL } from "./siteConfig";
 import { Link } from "react-router-dom";
 
 export type BetaRole = "passenger" | "driver" | "fleet_owner";
@@ -375,7 +376,7 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
             <p className="mk-beta-privacy">
               Ved å sende inn ber du SNAR kontakte deg om beta. Spørsmål om
               personvern:{" "}
-              <a href="mailto:privacy@kjappapp.no">privacy@kjappapp.no</a>.
+              <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
             </p>
           </form>
         )}
