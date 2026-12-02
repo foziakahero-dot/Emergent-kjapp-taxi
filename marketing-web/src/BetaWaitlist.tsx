@@ -31,14 +31,12 @@ const initialForm: FormState = {
 
 function validate(form: FormState) {
   if (form.name.trim().length < 2) return "Skriv inn navnet ditt.";
-  if (
-    !/^[+\d ()-]{8,30}$/.test(form.phone.trim()) ||
-    form.phone.replace(/\D/g, "").length < 8
-  )
+  const phone = form.phone.trim();
+  const email = form.email.trim();
+  if (!phone && !email) return "Oppgi mobilnummer eller e-post.";
+  if (phone && (!/^[+\d ()-]{8,30}$/.test(phone) || phone.replace(/\D/g, "").length < 8))
     return "Skriv inn et gyldig telefonnummer.";
-  if (
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
-  )
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return "Skriv inn en gyldig e-postadresse.";
   if (form.city.trim().length < 2) return "Skriv inn byen din.";
   return "";
@@ -151,6 +149,12 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
     setMessage("");
 
     try {
+      const params = new URLSearchParams(window.location.search);
+      const attribution = params.get("utm_source") === "tiktok" &&
+        params.get("utm_medium") === "organic_social" &&
+        params.get("utm_campaign") === "founding500"
+        ? { utm_source: "tiktok", utm_medium: "organic_social", utm_campaign: "founding500" }
+        : {};
       const response = await fetch("/api/waitlist", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -162,6 +166,7 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
           city: form.city.trim(),
           role: form.role,
           website: form.website,
+          ...attribution,
         }),
       });
 
@@ -232,7 +237,8 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
         <h2 id="beta-title">Meld interesse for beta</h2>
         <p id="beta-description">
           Meld interesse som kunde, sjåfør eller løyvehaver. Vi bruker
-          opplysningene kun for å følge opp beta-tilgang. Sjåførtilgang krever godkjenning.
+          opplysningene kun for å følge opp beta-tilgang. Oppgi mobilnummer eller e-post.
+          Sjåførtilgang krever godkjenning.
         </p>
 
         {status === "success" ? (
@@ -256,10 +262,10 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
             aria-busy={status === "submitting"}
           >
             <label>
-              <span>Navn</span>
+              <span>Fornavn</span>
               <input
                 ref={nameRef}
-                autoComplete="name"
+                autoComplete="given-name"
                 value={form.name}
                 onChange={(event) =>
                   setForm({ ...form, name: event.target.value })
@@ -270,7 +276,7 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
               />
             </label>
             <label>
-              <span>Telefon</span>
+              <span>Mobilnummer</span>
               <input
                 type="tel"
                 inputMode="tel"
@@ -281,7 +287,6 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
                 }
                 disabled={status === "submitting"}
                 maxLength={30}
-                required
               />
             </label>
             <label>
@@ -291,7 +296,6 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
               <input
                 type="email"
                 autoComplete="email"
-                required
                 value={form.email}
                 onChange={(event) =>
                   setForm({ ...form, email: event.target.value })
