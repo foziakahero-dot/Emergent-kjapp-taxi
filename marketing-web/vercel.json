@@ -1,6 +1,19 @@
 {
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://api.kjappapp.no/api/:path*" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/api/:path*",
+      "destination": "https://api.kjappapp.no/api/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/tiktok",
+      "destination": "/?utm_source=tiktok&utm_medium=organic_social&utm_campaign=founding500#download",
+      "permanent": false
+    }
   ]
 }
