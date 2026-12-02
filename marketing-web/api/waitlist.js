@@ -31,11 +31,12 @@ export default async function handler(req, res) {
 
   if (
     name.length < 2 || name.length > 100 ||
-    !/^[+\d ()-]{8,30}$/.test(phone) ||
+    (!phone && !email) ||
+    (phone && (!/^[+\d ()-]{8,30}$/.test(phone) || phone.replace(/\D/g, '').length < 8)) ||
     city.length < 2 || city.length > 100 ||
     !ALLOWED_ROLES.has(role) ||
     website.length > 200 ||
-    (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))
   ) {
     return send(res, 400, { error: 'Kontroller feltene og prøv igjen.' });
   }
@@ -51,6 +52,9 @@ export default async function handler(req, res) {
     return send(res, 503, { error: 'Ventelisten er ikke tilgjengelig akkurat nå. Kontakt post@snarapp.no.' });
   }
 
+  const attribution = fields.utm_source === 'tiktok' && fields.utm_medium === 'organic_social' && fields.utm_campaign === 'founding500'
+    ? { utm_source: 'tiktok', utm_medium: 'organic_social', utm_campaign: 'founding500' }
+    : {};
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 8000);
 
@@ -61,12 +65,12 @@ export default async function handler(req, res) {
         'Content-Type': 'application/json',
         'X-KJAPP-Source': 'kjappapp.no',
       },
-      body: JSON.stringify({ name, phone, email, city, role, website }),
+      body: JSON.stringify({ name, phone, email, city, role, website, ...attribution }),
       signal: controller.signal,
     });
 
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
+    if (!response.ok || data.ok !== true || data.status !== 'registered') {
       const safeMessage =
         response.status === 429 && typeof data?.detail === 'string'
           ? data.detail
