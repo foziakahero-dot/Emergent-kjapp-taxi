@@ -19,8 +19,11 @@ _PHONE_RE = re.compile(r"^[+\d ()-]{8,30}$")
 
 class MarketingWaitlistRequest(BaseModel):
     name: str = Field(min_length=2, max_length=100)
-    phone: str = Field(min_length=8, max_length=30)
-    email: str = Field(min_length=3, max_length=254)
+    phone: str = Field(default="", max_length=30)
+    email: str = Field(default="", max_length=254)
+    utm_source: Literal["tiktok"] | None = None
+    utm_medium: Literal["organic_social"] | None = None
+    utm_campaign: Literal["founding500"] | None = None
     city: str = Field(min_length=2, max_length=100)
     role: Literal["passenger", "driver", "fleet_owner"]
     # Honeypot. Real UI leaves this blank.
@@ -92,8 +95,10 @@ def install_marketing_waitlist(api, db, confirmation=None, require_admin=None, a
         await _consume_global_rate_limit(db, now)
 
         try:
-            phone = normalize_phone(body.phone)
-            email = normalize_email(body.email)
+            phone = normalize_phone(body.phone) if body.phone.strip() else ""
+            email = normalize_email(body.email) if body.email.strip() else ""
+            if not phone and not email:
+                raise ValueError("missing contact")
         except ValueError:
             raise HTTPException(status_code=400, detail="Kontroller feltene og prøv igjen.")
 
@@ -122,6 +127,13 @@ def install_marketing_waitlist(api, db, confirmation=None, require_admin=None, a
             "created_at": now,
         }
 
+        if (body.utm_source, body.utm_medium, body.utm_campaign) == ("tiktok", "organic_social", "founding500"):
+            document.update(
+                utm_source=body.utm_source,
+                utm_medium=body.utm_medium,
+                utm_campaign=body.utm_campaign,
+            )
+
         try:
             await db.beta_waitlist.update_one(
                 {"identity_key": identity_key},
@@ -145,7 +157,7 @@ def install_marketing_waitlist(api, db, confirmation=None, require_admin=None, a
 
         # Do not reveal whether this contact already existed.
         result = {"ok": True, "status": "registered"}
-        if confirmation:
+        if confirmation and email:
             result["confirmation_email_status"] = await confirmation(identity_key, email, name)
         return result
 
