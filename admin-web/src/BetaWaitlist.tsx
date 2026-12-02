@@ -3,7 +3,8 @@ import { api, apiError } from './api';
 import { Btn, Empty, ErrorBanner, fmtDate, Loader, PageHead } from './ui';
 
 type Interest = { id: string; name: string; phone: string; email: string; city: string;
-  role: string; status: string; created_at: string; confirmation_email_status: string };
+  role: string; status: string; created_at: string; confirmation_email_status: string;
+  utm_source?: string; utm_campaign?: string };
 type Result = { items: Interest[]; total: number; email_configured: boolean };
 const ROLES: Record<string, string> = { passenger: 'Kunde', driver: 'Sjåfør', fleet_owner: 'Løyvehaver' };
 const STATUS: Record<string, string> = { new: 'Ny', contacted: 'Kontaktet', archived: 'Arkivert' };
@@ -51,10 +52,11 @@ export default function BetaWaitlist() {
       </select></label>
     </div>
     {!data && !error ? <Loader /> : data ? <>
-      <div className="tablewrap"><table><thead><tr><th>Navn</th><th>Kontakt</th><th>By / rolle</th><th>Registrert</th><th>E-postbekreftelse</th><th>Status</th></tr></thead>
+      <div className="tablewrap"><table><thead><tr><th>Navn</th><th>Kontakt</th><th>By / rolle</th><th>Registrert</th><th>Kampanje</th><th>E-postbekreftelse</th><th>Status</th></tr></thead>
         <tbody>{data.items.map((item) => <tr key={item.id}>
           <td>{item.name}</td><td>{item.phone}<br />{item.email || 'Ingen e-post oppgitt'}</td>
           <td>{item.city}<br />{ROLES[item.role] || item.role}</td><td>{fmtDate(item.created_at)}</td>
+          <td>{item.utm_source === 'tiktok' && item.utm_campaign === 'founding500' ? 'TikTok · FOUNDING 500' : '—'}</td>
           <td>{EMAIL[item.confirmation_email_status] || item.confirmation_email_status}</td>
           <td><select aria-label={`Status for ${item.name}`} value={item.status} disabled={Boolean(busy)}
             onChange={(e) => void change(item.id, e.target.value)}>
