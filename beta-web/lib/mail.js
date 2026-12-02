@@ -2,7 +2,12 @@ import nodemailer from 'nodemailer';
 import { contact, origin, sign } from './shared.js';
 
 let smtp;
-async function send(to, subject, text, id) {
+export async function send(to, subject, text, id) {
+  if (process.env.BETA_MAIL_RELAY_URL) {
+    const response = await relay({ to, subject, text, id });
+    if (!response.ok) throw new Error('Mail relay response ' + response.status);
+    return;
+  }
   if (process.env.BETA_RESEND_API_KEY) {
     const result = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -23,6 +28,23 @@ async function send(to, subject, text, id) {
     messageId: '<' + id + '@beta.snarapp.no>'
   });
   if (!result.accepted.length) throw new Error('Mail recipient was not accepted');
+}
+
+async function relay(data) {
+  return fetch(process.env.BETA_MAIL_RELAY_URL, {
+    method: 'POST', redirect: 'error',
+    headers: { 'x-snar-gateway': process.env.BETA_GATEWAY_SECRET, 'Content-Type': 'application/json' },
+    body: JSON.stringify(data), signal: AbortSignal.timeout(16000)
+  });
+}
+
+export async function mailReady() {
+  if (!process.env.BETA_MAIL_RELAY_URL) return true;
+  try {
+    return (await relay({ probe: true })).ok;
+  } catch {
+    return false;
+  }
 }
 
 export const verificationToken = (id) => id + '.' + sign('confirm:' + id);

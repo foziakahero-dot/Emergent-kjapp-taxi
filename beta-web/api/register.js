@@ -2,11 +2,12 @@ import { gateway } from '../lib/gateway.js';
 import { randomBytes } from 'node:crypto';
 import { body, formTokenValid, json, keyFor, normalize, ready, sameOrigin, sign } from '../lib/shared.js';
 import { limited, store } from '../lib/store.js';
-import { deliver } from '../lib/mail.js';
+import { deliver, mailReady } from '../lib/mail.js';
 
 async function register(req, res) {
   if (!ready()) return json(res, 503, { error: 'Påmeldingen er midlertidig stengt.' });
   if (req.method === 'GET') {
+    if (!(await mailReady())) return json(res, 503, { error: 'Påmeldingen er midlertidig stengt.' });
     const time = Date.now();
     return json(res, 200, { token: time + '.' + sign('form:' + time) });
   }

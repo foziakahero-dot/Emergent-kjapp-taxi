@@ -57,4 +57,13 @@ createServer(async (req, res) => {
   } catch (error) {
     res.status(error.code === 'ENOENT' ? 404 : 500).end();
   }
-}).listen(Number(process.env.PORT || 4173), backendOnly ? '0.0.0.0' : '127.0.0.1');
+}).listen(Number(process.env.PORT || 4173), backendOnly ? '0.0.0.0' : '127.0.0.1', async () => {
+  if (!backendOnly || !process.env.BETA_MONGODB_URI) return;
+  try {
+    const { store } = await import('./lib/store.js');
+    await store();
+    console.info('SNAR beta database connection and indexes are ready');
+  } catch {
+    console.error('SNAR beta database connection or index setup failed');
+  }
+});

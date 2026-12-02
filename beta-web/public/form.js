@@ -17,7 +17,12 @@ function show(message, error = false) {
   status.focus();
 }
 
-loading = prepare().catch(() => {});
+loading = prepare().catch((error) => {
+  form.hidden = true;
+  status.textContent = error.message;
+  status.hidden = false;
+  status.setAttribute('data-error', '');
+});
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const button = form.querySelector('button');
