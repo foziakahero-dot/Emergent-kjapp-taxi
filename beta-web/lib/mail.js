@@ -18,8 +18,10 @@ export async function send(to, subject, text, id) {
     if (!result.ok) throw new Error('Mail provider response ' + result.status);
     return;
   }
+  const port = Number(process.env.BETA_SMTP_PORT || 465);
+  if (port !== 465 && port !== 587) throw new Error('Unsupported SMTP submission port');
   smtp ??= nodemailer.createTransport({
-    host: process.env.BETA_SMTP_HOST, port: 465, secure: true,
+    host: process.env.BETA_SMTP_HOST, port, secure: port === 465, requireTLS: port === 587,
     auth: { user: process.env.BETA_SMTP_USER, pass: process.env.BETA_SMTP_PASSWORD },
     connectionTimeout: 7000, greetingTimeout: 7000, socketTimeout: 7000
   });

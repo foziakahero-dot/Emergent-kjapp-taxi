@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-export const contact = 'post@snarapp.no';
+export const contact = process.env.BETA_CONTACT_EMAIL || 'post@snarapp.no';
 export const origin = () => process.env.BETA_PUBLIC_ORIGIN;
 export const providerReady = () => Boolean(process.env.BETA_MAIL_FROM && (process.env.BETA_RESEND_API_KEY ||
   (process.env.BETA_SMTP_HOST && process.env.BETA_SMTP_USER && process.env.BETA_SMTP_PASSWORD)));
