@@ -69,7 +69,7 @@ export async function deliver(registrations, entry, kind) {
     const benefit = entry.foundingPosition ? '\n\nDu har sikret deg en av de første 500 plassene. Du får 50 % rabatt på første tur i Oslo-betaen.' : '';
     message = [entry.email, 'Velkommen til ventelisten for SNAR', 'Hei ' + entry.name + '!\n\nDu står nå på ventelisten til SNARs Oslo-beta.\nRegistreringsnummer: ' + number + benefit + '\n\nVi kontakter deg når vi kan tilby deg tilgang.'];
   } else {
-    message = [contact, 'Ny bekreftet SNAR-betaregistrering', 'En ny påmelding er bekreftet.\nRegistreringsnummer: ' + number + '\nOmråde: ' + entry.area + '\n\nOversikt: ' + origin() + '/admin'];
+    message = [process.env.BETA_ADMIN_EMAIL || contact, 'Ny bekreftet SNAR-betaregistrering', 'En ny påmelding er bekreftet.\nRegistreringsnummer: ' + number + '\nOmråde: ' + entry.area + '\n\nOversikt: ' + origin() + '/admin'];
   }
   try {
     await send(...message, 'snar-beta-' + kind + '-' + entry._id);
