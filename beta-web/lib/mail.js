@@ -64,7 +64,8 @@ export async function deliver(registrations, entry, kind) {
     const url = origin() + '/api/confirm?t=' + verificationToken(entry._id);
     message = [entry.email, 'Bekreft påmeldingen din til SNAR', 'Hei ' + entry.name + '!\n\nBekreft at du vil stå på ventelisten til SNARs Oslo-beta:\n' + url + '\n\nLenken er gyldig i 24 timer.'];
   } else if (kind === 'welcome') {
-    message = [entry.email, 'Velkommen til ventelisten for SNAR', 'Hei ' + entry.name + '!\n\nDu står nå på ventelisten til SNARs Oslo-beta.\nRegistreringsnummer: ' + number + '\n\nVi kontakter deg når vi kan tilby deg tilgang.'];
+    const benefit = entry.foundingPosition ? '\n\nDu har sikret deg en av de første 500 plassene. Du får 50 % rabatt på første tur i Oslo-betaen.' : '';
+    message = [entry.email, 'Velkommen til ventelisten for SNAR', 'Hei ' + entry.name + '!\n\nDu står nå på ventelisten til SNARs Oslo-beta.\nRegistreringsnummer: ' + number + benefit + '\n\nVi kontakter deg når vi kan tilby deg tilgang.'];
   } else {
     message = [contact, 'Ny bekreftet SNAR-betaregistrering', 'En ny påmelding er bekreftet.\nRegistreringsnummer: ' + number + '\nOmråde: ' + entry.area + '\n\nOversikt: ' + origin() + '/admin'];
   }

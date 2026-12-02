@@ -27,12 +27,12 @@ async function admin(req, res) {
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', 'attachment; filename="snar-beta-registreringer.csv"');
-      res.write('\uFEFFregistreringsnummer;fornavn;mobilnummer;epost;område;bekreftet;markedsføring;samtykketekstversjon;utm_source;utm_medium;utm_campaign;utm_content;utm_term\r\n');
+      res.write('\uFEFFregistreringsnummer;fornavn;mobilnummer;epost;område;bekreftet;markedsføring;samtykketekstversjon;founding_plass;utm_source;utm_medium;utm_campaign;utm_content;utm_term\r\n');
       const cursor = registrations.find(confirmed).sort({ confirmedAt: 1 });
       try {
         for await (const row of cursor) {
           const fields = ['SNAR-' + row._id.toUpperCase(), row.name, row.phone, row.email, row.area, row.confirmedAt.toISOString(),
-            row.marketing ? 'Ja' : 'Nei', row.privacyVersion, row.utm.source, row.utm.medium, row.utm.campaign, row.utm.content, row.utm.term];
+            row.marketing ? 'Ja' : 'Nei', row.privacyVersion, row.foundingPosition, row.utm.source, row.utm.medium, row.utm.campaign, row.utm.content, row.utm.term];
           if (!res.write(fields.map(cell).join(';') + '\r\n')) await new Promise((resolve) => res.once('drain', resolve));
         }
       } finally {
