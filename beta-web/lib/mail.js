@@ -1,0 +1,59 @@
+import nodemailer from 'nodemailer';
+import { contact, origin, sign } from './shared.js';
+
+let smtp;
+async function send(to, subject, text, id) {
+  if (process.env.BETA_RESEND_API_KEY) {
+    const result = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + process.env.BETA_RESEND_API_KEY, 'Content-Type': 'application/json', 'Idempotency-Key': id },
+      body: JSON.stringify({ from: process.env.BETA_MAIL_FROM, to: [to], reply_to: contact, subject, text }),
+      signal: AbortSignal.timeout(7000)
+    });
+    if (!result.ok) throw new Error('Mail provider response ' + result.status);
+    return;
+  }
+  smtp ??= nodemailer.createTransport({
+    host: process.env.BETA_SMTP_HOST, port: 465, secure: true,
+    auth: { user: process.env.BETA_SMTP_USER, pass: process.env.BETA_SMTP_PASSWORD },
+    connectionTimeout: 7000, greetingTimeout: 7000, socketTimeout: 7000
+  });
+  const result = await smtp.sendMail({
+    from: process.env.BETA_MAIL_FROM, replyTo: contact, to, subject, text,
+    messageId: '<' + id + '@beta.snarapp.no>'
+  });
+  if (!result.accepted.length) throw new Error('Mail recipient was not accepted');
+}
+
+export const verificationToken = (id) => id + '.' + sign('confirm:' + id);
+
+export async function deliver(registrations, entry, kind) {
+  const now = new Date();
+  const path = 'mail.' + kind;
+  const lease = new Date(now.getTime() + 120000);
+  const claimed = await registrations.updateOne(
+    { _id: entry._id, expiresAt: { $gt: now }, [path + '.sentAt']: { $exists: false }, [path + '.nextAt']: { $lte: now }, [path + '.attempts']: { $lt: 5 } },
+    { $set: { [path + '.nextAt']: lease }, $inc: { [path + '.attempts']: 1 } }
+  );
+  if (!claimed.modifiedCount) return;
+  let message;
+  const number = 'SNAR-' + entry._id.toUpperCase();
+  if (kind === 'verify') {
+    const url = origin() + '/api/confirm?t=' + verificationToken(entry._id);
+    message = [entry.email, 'Bekreft påmeldingen din til SNAR', 'Hei ' + entry.name + '!\n\nBekreft at du vil stå på ventelisten til SNARs Oslo-beta:\n' + url + '\n\nLenken er gyldig i 24 timer.'];
+  } else if (kind === 'welcome') {
+    message = [entry.email, 'Velkommen til ventelisten for SNAR', 'Hei ' + entry.name + '!\n\nDu står nå på ventelisten til SNARs Oslo-beta.\nRegistreringsnummer: ' + number + '\n\nVi kontakter deg når vi kan tilby deg tilgang.'];
+  } else {
+    message = [contact, 'Ny bekreftet SNAR-betaregistrering', 'En ny påmelding er bekreftet.\nRegistreringsnummer: ' + number + '\nOmråde: ' + entry.area + '\n\nOversikt: ' + origin() + '/admin'];
+  }
+  try {
+    await send(...message, 'snar-beta-' + kind + '-' + entry._id);
+  } catch (error) {
+    console.warn('Beta mail delivery failed', kind, error.code || 'provider');
+    await registrations.updateOne({ _id: entry._id, [path + '.nextAt']: lease },
+      { $set: { [path + '.nextAt']: new Date(Date.now() + 30 * 60000) } });
+    return;
+  }
+  await registrations.updateOne({ _id: entry._id, [path + '.nextAt']: lease },
+    { $set: { [path + '.sentAt']: new Date() } });
+}

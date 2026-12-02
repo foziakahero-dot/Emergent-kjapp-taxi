@@ -1,0 +1,15 @@
+{
+  "name": "snar-beta",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "start": "node dev.mjs"
+  },
+  "dependencies": {
+    "mongodb": "7.9.1",
+    "nodemailer": "10.6.3"
+  }
+}

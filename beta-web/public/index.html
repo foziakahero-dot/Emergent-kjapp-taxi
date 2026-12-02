@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="nb">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SNAR FOUNDING 500 | Meld deg på Oslo-betaen</title>
+  <meta name="description" content="Meld deg på ventelisten til Oslo-betaen for SNAR, den norske appen for å bestille bil med sjåfør.">
+  <meta name="theme-color" content="#001f3f">
+  <meta property="og:title" content="SNAR FOUNDING 500 · Oslo-beta">
+  <meta property="og:description" content="Meld deg på ventelisten for å prøve SNAR i Oslo.">
+  <link rel="icon" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/form.js"></script>
+</head>
+<body>
+  <header class="bar frame">
+    <a class="brand" href="https://snarapp.no" aria-label="SNARs hovedside"><img src="/assets/logo.svg" width="40" height="40" alt=""><span>SNAR</span></a>
+    <a class="nav" href="#pamelding">Meld deg på <span aria-hidden="true">↗</span></a>
+  </header>
+  <main class="frame">
+    <div class="hero">
+      <section class="intro" aria-labelledby="title">
+        <div class="kicker"><span></span> FOUNDING 500 · OSLO-BETA</div>
+        <h1 id="title">Bli med i<br>Oslo-betaen<span>.</span></h1>
+        <p class="lead">SNAR er en norsk app for å bestille bil med sjåfør. Meld deg på ventelisten for å få beskjed når vi åpner for nye betatestere.</p>
+        <div class="map"><img src="/assets/hero.webp" alt="" width="640" height="1120" fetchpriority="high"><span class="location"><i></i> Oslo og omegn</span></div>
+      </section>
+      <section class="panel" id="pamelding" aria-labelledby="form-title">
+        <h2 id="form-title">Meld deg på</h2>
+        <p>Bekreft e-postadressen din for å fullføre påmeldingen.</p>
+        <form id="beta-form">
+          <label>Fornavn<input name="name" autocomplete="given-name" placeholder="Ditt fornavn" maxlength="60" required></label>
+          <label>Mobilnummer<div class="phone"><span aria-label="Landkode pluss 47">+47</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="400 00 000" maxlength="25" required></div></label>
+          <label>E-post<input name="email" type="email" autocomplete="email" placeholder="deg@eksempel.no" maxlength="254" required></label>
+          <label>Geografisk område<select name="area" autocomplete="address-level1" required>
+            <option value="">Velg område</option><option>Oslo</option><option>Akershus</option><option>Annet område</option>
+          </select></label>
+          <div class="trap" aria-hidden="true"><label>Nettside<input name="website" tabindex="-1" autocomplete="off"></label></div>
+          <label class="consent"><input name="marketing" type="checkbox"><span>Ja, jeg vil ha SNAR-nyheter og tilbud på e-post. Frivillig. Jeg kan trekke samtykket tilbake når som helst.</span></label>
+          <button type="submit">Registrer meg <span aria-hidden="true">→</span></button>
+          <p class="fine">Se hvordan vi behandler opplysningene dine i <a href="/personvern.html">personvernerklæringen</a>.</p>
+        </form>
+        <p id="status" role="status" aria-live="polite" tabindex="-1" hidden></p>
+        <noscript><p>Aktiver JavaScript i nettleseren for å melde deg på.</p></noscript>
+      </section>
+    </div>
+    <section class="details">
+      <div><h2>Slik fungerer betaen</h2><p>Vi åpner gradvis, med Oslo først. Du får beskjed på e-post når vi kan tilby deg tilgang.</p></div>
+      <div><h2>FOUNDING 500</h2><p>FOUNDING 500 er SNARs kampanje for tidlige betatestere. Eventuelle lanseringsfordeler og tilhørende vilkår opplyses før du velger å bruke dem.</p></div>
+    </section>
+  </main>
+  <footer class="frame footer"><span>© SNAR</span><a href="/personvern.html">Personvern</a><a href="mailto:post@snarapp.no">Kontakt</a></footer>
+</body>
+</html>
