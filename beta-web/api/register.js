@@ -7,7 +7,6 @@ import { deliver, mailReady } from '../lib/mail.js';
 async function register(req, res) {
   if (!ready()) return json(res, 503, { error: 'Påmeldingen er midlertidig stengt.' });
   if (req.method === 'GET') {
-    if (!(await mailReady())) return json(res, 503, { error: 'Påmeldingen er midlertidig stengt.' });
     const time = Date.now();
     return json(res, 200, { token: time + '.' + sign('form:' + time) });
   }
@@ -27,9 +26,9 @@ async function register(req, res) {
     const entry = {
       _id: randomBytes(10).toString('hex'),
       ...fields,
-      privacyVersion: '2026-12-02',
+      privacyVersion: '2026-12-03',
       createdAt: now,
-      expiresAt: new Date(now.getTime() + 24 * 60 * 60000),
+      expiresAt: new Date(now.getTime() + 14 * 24 * 60 * 60000),
       mail: { verify: { nextAt: now, attempts: 0 } }
     };
     const identity = { $or: [{ email: fields.email }, { phone: fields.phone }] };
@@ -40,7 +39,13 @@ async function register(req, res) {
       if (error.code === 11000) return json(res, 202, { ok: true });
       throw error;
     }
-    await deliver(registrations, entry, 'verify');
+    if (await mailReady()) {
+      try {
+        await deliver(registrations, entry, 'verify');
+      } catch {
+        console.warn('Beta verification delivery could not be recorded');
+      }
+    }
     return json(res, 202, { ok: true });
   } catch {
     return json(res, 503, { error: 'Påmeldingen kunne ikke fullføres akkurat nå. Prøv igjen senere.' });

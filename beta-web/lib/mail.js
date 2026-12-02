@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import { contact, origin, sign } from './shared.js';
+import { contact, origin, providerReady, sign } from './shared.js';
 
 let smtp;
 export async function send(to, subject, text, id) {
@@ -32,18 +32,18 @@ export async function send(to, subject, text, id) {
   if (!result.accepted.length) throw new Error('Mail recipient was not accepted');
 }
 
-async function relay(data) {
+async function relay(data, timeout = 16000) {
   return fetch(process.env.BETA_MAIL_RELAY_URL, {
     method: 'POST', redirect: 'error',
     headers: { 'x-snar-gateway': process.env.BETA_GATEWAY_SECRET, 'Content-Type': 'application/json' },
-    body: JSON.stringify(data), signal: AbortSignal.timeout(16000)
+    body: JSON.stringify(data), signal: AbortSignal.timeout(timeout)
   });
 }
 
 export async function mailReady() {
-  if (!process.env.BETA_MAIL_RELAY_URL) return true;
+  if (!process.env.BETA_MAIL_RELAY_URL) return providerReady();
   try {
-    return (await relay({ probe: true })).ok;
+    return (await relay({ probe: true }, 3500)).ok;
   } catch {
     return false;
   }
@@ -79,6 +79,11 @@ export async function deliver(registrations, entry, kind) {
       { $set: { [path + '.nextAt']: new Date(Date.now() + 30 * 60000) } });
     return;
   }
+  const sentAt = new Date();
   await registrations.updateOne({ _id: entry._id, [path + '.nextAt']: lease },
-    { $set: { [path + '.sentAt']: new Date() } });
+    { $set: { [path + '.sentAt']: sentAt } });
+  if (kind === 'verify') {
+    await registrations.updateOne({ _id: entry._id, confirmedAt: { $exists: false }, [path + '.sentAt']: sentAt },
+      { $set: { expiresAt: new Date(sentAt.getTime() + 24 * 60 * 60000) } });
+  }
 }
