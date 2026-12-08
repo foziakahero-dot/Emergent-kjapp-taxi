@@ -5,29 +5,78 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SNAR FOUNDING 500 | Meld deg på Oslo-betaen</title>
   <meta name="description" content="Meld deg på ventelisten til Oslo-betaen for SNAR, den norske appen for å bestille bil med sjåfør.">
-  <meta name="theme-color" content="#001f3f">
+  <meta name="theme-color" content="#0b111e">
   <meta property="og:title" content="SNAR FOUNDING 500 · Oslo-beta">
   <meta property="og:description" content="Meld deg på ventelisten for å prøve SNAR i Oslo.">
   <link rel="icon" href="/assets/logo.svg">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/founding.css">
   <script type="module" src="/form.js"></script>
+  <script type="module" src="/founding.js"></script>
 </head>
-<body>
+<body class="founding">
   <header class="bar frame">
     <a class="brand" href="https://snarapp.no" aria-label="SNARs hovedside"><img src="/assets/logo.svg" width="40" height="40" alt=""><span>SNAR</span></a>
     <a class="nav" href="#pamelding">Meld deg på <span aria-hidden="true">↗</span></a>
   </header>
   <main class="frame">
-    <div class="hero">
-      <section class="intro" aria-labelledby="title">
-        <div class="kicker"><span></span> FOUNDING 500 · OSLO-BETA</div>
-        <h1 id="title">Bli med i<br>Oslo-betaen<span>.</span></h1>
-        <p class="lead">SNAR er en norsk app for å bestille bil med sjåfør. De første 500 som bekrefter påmeldingen, får 50 % på første tur i Oslo-betaen.</p>
-        <div class="map"><img src="/assets/hero.webp" alt="" width="640" height="1120" fetchpriority="high"><span class="location"><i></i> Oslo og omegn</span></div>
+    <div class="launch">
+      <section class="offer" aria-labelledby="title">
+        <p class="eyebrow"><span></span> FOUNDING 500 <span class="divider">/</span> OSLO-BETA</p>
+        <h1 id="title">Din by. Din tur. Din SNAR.</h1>
+        <div class="discount"><strong>50 %</strong><div>rabatt på<br>første tur</div></div>
+        <p class="lead offer-copy">En norsk app for å bestille bil med sjåfør. De første 500 som bekrefter påmeldingen får rabatt på sin første tur i Oslo-betaen.</p>
+        <a class="cta campaign-cta" href="#pamelding">Bli blant de første 500 <span aria-hidden="true">→</span></a>
+        <p class="fine offer-meta">Gratis påmelding · <a href="/kampanjevilkar.html">Kampanjevilkår</a></p>
+        <div class="capacity" hidden>
+          <p><strong id="capacity-label"></strong><span>FOUNDING 500</span></p>
+          <progress id="capacity-bar" max="500" value="0" aria-label="Bekreftede kampanjeplasser"></progress>
+        </div>
+      </section>
+      <figure class="product" aria-labelledby="demo-title">
+        <figcaption>
+          <span class="eyebrow">SNAR I PRAKSIS</span>
+          <strong id="demo-title">Fra A til B, i samme app.</strong>
+        </figcaption>
+        <div class="stage">
+          <div class="device">
+            <img class="shot visible" src="/assets/booking-open.webp" width="490" height="1060" alt="Startskjerm i SNAR-appen" fetchpriority="high">
+            <img class="shot" src="/assets/booking-destination.webp" width="490" height="1060" alt="Velg hvor du vil reise" aria-hidden="true">
+            <img class="shot" src="/assets/booking-price.webp" width="490" height="1060" alt="Se turprisen før bestilling" aria-hidden="true">
+            <img class="shot" src="/assets/booking-book.webp" width="490" height="1060" alt="Kontroller og bekreft bestillingen" aria-hidden="true">
+            <img class="shot" src="/assets/booking-driver.webp" width="490" height="1060" alt="Se at sjåføren har akseptert turen" aria-hidden="true">
+          </div>
+          <img class="car" src="/assets/snar-car.webp" alt="" aria-hidden="true">
+        </div>
+        <div class="controls" aria-label="Produktdemo">
+          <button type="button" id="demo-toggle" aria-label="Sett demonstrasjonen på pause">Ⅱ</button>
+          <div class="steps" aria-label="Velg trinn">
+            <button type="button" aria-current="step" aria-label="Åpne SNAR"></button>
+            <button type="button" aria-label="Velg destinasjon"></button>
+            <button type="button" aria-label="Se prisen"></button>
+            <button type="button" aria-label="Bestill bil"></button>
+            <button type="button" aria-label="Sjåfør på vei"></button>
+          </div>
+          <span id="demo-step">Åpne SNAR</span>
+        </div>
+        <p class="demo-note">Skjermbilder fra SNARs testapp</p>
+      </figure>
+    </div>
+    <section class="benefits" aria-label="Om SNAR">
+      <article><h2>Utviklet i Norge</h2><p>En ny måte å bestille bil med sjåfør. Oslo først.</p></article>
+      <article><h2>Se prisen før du bestiller</h2><p>Velg destinasjon og se turprisen i appen.</p></article>
+      <article><h2>Godkjente løyvehavere</h2><p>Persontransport gjennom godkjente løyvehavere.</p></article>
+    </section>
+    <div class="signup">
+      <section class="signup-copy" aria-labelledby="signup-title">
+        <p class="eyebrow"><span></span> FOUNDING 500</p>
+        <h2 id="signup-title">Bli med fra starten.</h2>
+        <p>Bekreft e-postadressen din etter påmelding. Du får et registreringsnummer og beskjed når vi kan tilby deg tilgang til Oslo-betaen.</p>
+        <p>Planlagt for iOS og Android.</p>
       </section>
       <section class="panel" id="pamelding" aria-labelledby="form-title">
-        <h2 id="form-title">Meld deg på</h2>
-        <p>Fyll ut skjemaet. Du fullfører påmeldingen via lenken vi sender på e-post.</p>
+        <h2 id="form-title">Bli betatester</h2>
+        <p>De første 500 bekreftede påmeldingene får 50 % rabatt på første tur.</p>
         <form id="beta-form">
           <label>Fornavn<input name="name" autocomplete="given-name" placeholder="Ditt fornavn" maxlength="60" required></label>
           <label>Mobilnummer<div class="phone"><span aria-label="Landkode pluss 47">+47</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="400 00 000" maxlength="25" required></div></label>
@@ -37,18 +86,16 @@
           </select></label>
           <div class="trap" aria-hidden="true"><label>Nettside<input name="website" tabindex="-1" autocomplete="off"></label></div>
           <label class="consent"><input name="marketing" type="checkbox"><span>Ja, jeg vil ha SNAR-nyheter og tilbud på e-post. Frivillig. Jeg kan trekke samtykket tilbake når som helst.</span></label>
-          <button type="submit">Registrer meg <span aria-hidden="true">→</span></button>
+          <button type="submit">Meld meg på betaen <span aria-hidden="true">→</span></button>
           <p class="fine">Se hvordan vi behandler opplysningene dine i <a href="/personvern.html">personvernerklæringen</a>.</p>
         </form>
         <p id="status" role="status" aria-live="polite" tabindex="-1" hidden></p>
         <noscript><p>Aktiver JavaScript i nettleseren for å melde deg på.</p></noscript>
       </section>
     </div>
-    <section class="details">
-      <div><h2>Slik fungerer betaen</h2><p>Vi åpner gradvis, med Oslo først. Du får beskjed på e-post når vi kan tilby deg tilgang.</p></div>
-      <div><h2>FOUNDING 500</h2><p>De første 500 som bekrefter betapåmeldingen sin, får 50 % rabatt på første tur i Oslo-betaen. <a href="/kampanjevilkar.html">Se kampanjevilkårene</a>.</p></div>
-    </section>
   </main>
   <footer class="frame footer"><span>© SNAR</span><a href="/personvern.html">Personvern</a><a href="mailto:post@snarapp.no">Kontakt</a></footer>
+  <div class="mobile-action"><a class="cta campaign-cta" href="#pamelding">Bli blant de første 500 <span aria-hidden="true">→</span></a></div>
 </body>
 </html>
+
