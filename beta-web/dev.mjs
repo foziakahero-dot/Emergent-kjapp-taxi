@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
 const routes = {
+  '/api/campaign': (await import('./api/campaign.js')).default,
   '/api/register': (await import('./api/register.js')).default,
   '/api/confirm': (await import('./api/confirm.js')).default,
   '/api/admin': (await import('./api/admin.js')).default,
