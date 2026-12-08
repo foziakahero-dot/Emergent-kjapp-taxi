@@ -21,7 +21,7 @@ function render(index) {
 function play(active) {
   clearInterval(timer);
   timer = active ? setInterval(() => render((step + 1) % frames.length), 2000) : undefined;
-  toggle.textContent = active ? 'Ⅱ' : '▶';
+  toggle.toggleAttribute('data-playing', active);
   toggle.ariaLabel = active ? 'Sett demonstrasjonen på pause' : 'Spill demonstrasjonen';
 }
 

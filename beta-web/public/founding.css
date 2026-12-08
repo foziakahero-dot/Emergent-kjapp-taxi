@@ -32,3 +32,7 @@
 @media(max-width:760px){.founding .frame{width:calc(100% - 36px)}.founding .bar{height:59px}.founding .brand img{width:33px;height:33px}.launch,.signup{grid-template-columns:1fr;gap:25px}.launch{padding-top:24px}.offer{padding:0}.offer h1{margin:15px 0 16px;font-size:clamp(32px,8vw,50px)}.discount strong{font-size:clamp(79px,20vw,130px)}.discount div{font-size:clamp(19px,5.7vw,31px)}.founding .offer-copy{margin:16px 0;line-height:1.5}.offer .cta{width:100%}.product{padding:15px}.stage{min-height:340px}.device{width:150px}.benefits{grid-template-columns:1fr;gap:9px}.signup{padding:30px 0 35px}.founding .footer{margin-bottom:84px}.mobile-action{position:fixed;z-index:5;inset:auto 0 0;padding:9px 18px max(9px,env(safe-area-inset-bottom));background:#0b1120e8;backdrop-filter:blur(14px);border-top:1px solid var(--rule)}.mobile-action .cta{display:flex;width:100%}.mobile-action[hidden],.founding:has(.panel :focus) .mobile-action{display:none}}
 @media(prefers-reduced-motion:reduce){.shot{transition:none}.car{animation:none}}
 .founding [hidden]{display:none!important}
+.controls button{padding:0;min-height:0}
+#demo-toggle::before{content:'';display:block;width:0;height:0;border:6px solid transparent;border-left:9px solid currentColor;border-right:0;margin:auto}
+#demo-toggle[data-playing]::before{width:8px;height:12px;border:solid currentColor;border-width:0 2px}
+@media(max-width:760px){.founding{padding-bottom:84px}.founding .footer{margin-bottom:0}.founding .panel{order:0}}
