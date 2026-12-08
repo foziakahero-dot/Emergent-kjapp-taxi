@@ -36,3 +36,5 @@
 #demo-toggle::before{content:'';display:block;width:0;height:0;border:6px solid transparent;border-left:9px solid currentColor;border-right:0;margin:auto}
 #demo-toggle[data-playing]::before{width:8px;height:12px;border:solid currentColor;border-width:0 2px}
 @media(max-width:760px){.founding{padding-bottom:84px}.founding .footer{margin-bottom:0}.founding .panel{order:0}}
+
+@media(max-width:760px){.mobile-action:not([hidden]){display:block}.founding:has(.panel :focus) .mobile-action{display:none}}
