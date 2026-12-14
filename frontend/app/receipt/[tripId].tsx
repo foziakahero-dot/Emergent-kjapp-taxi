@@ -153,6 +153,6 @@ export default function Receipt() {
   return <CustomerReceiptView key={tripId} trip={trip} initialReceipt={view === 'receipt'} rating={rating} rated={rated}
     ratingBusy={ratingBusy} ratingError={ratingError} paymentBusy={paying} paymentError={paymentError} refreshError={loadError} photo={photo}
     onPhotoError={() => setPhoto(null)} onRating={setRating} onSubmit={feedback => void submitRating(feedback)} onPay={() => void pay()}
-    onRefresh={() => void loadTrip()} onHome={home} onBack={() => router.back()} onSupport={() => router.push('/support')}
+    onRefresh={() => void loadTrip()} onHome={home} onBack={() => router.back()} onSupport={() => router.push({ pathname: '/support', params: { tripId } })}
     onShare={() => void shareReceipt()} />;
 }

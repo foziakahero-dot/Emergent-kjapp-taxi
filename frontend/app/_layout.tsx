@@ -141,6 +141,7 @@ export default function RootLayout() {
               <Stack.Screen name="customer-trip-settings" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="support" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="support-chat" options={{ animation: 'slide_from_right' }} />
+              <Stack.Screen name="support-cases" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
             </Stack>
             </GlobalCustomerShell>
