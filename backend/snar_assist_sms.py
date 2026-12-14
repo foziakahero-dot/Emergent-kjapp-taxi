@@ -5,7 +5,7 @@ authoritative transition has committed, using a stable server-generated event ID
 """
 import hashlib
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from types import MappingProxyType
 
 SMS_TEMPLATES = MappingProxyType({
@@ -61,6 +61,7 @@ async def enqueue_dry_run(collection, event, event_id, user_id, *, env=None):
     if record is None:
         return None
     key = record.pop("_id")
+    record["expire_at"] = record["created_at"] + timedelta(days=30)
     await collection.update_one(
         {"_id": key},
         {"$setOnInsert": record},

@@ -35,6 +35,7 @@ function Conversation({ trip, focused }: { trip: any; focused: boolean }) {
   useColorTheme();
   const insets = useSafeAreaInsets();
   const qc = useQueryClient();
+  const router = useRouter();
   const lock = useRef(false);
   const [sending, setSending] = useState('');
   const [error, setError] = useState('');
@@ -51,6 +52,7 @@ function Conversation({ trip, focused }: { trip: any; focused: boolean }) {
     <View style={{ paddingHorizontal: 20, paddingBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderBottomColor: colors.line }}>
       <View style={{ width: 44, height: 44, borderRadius: 15, backgroundColor: colors.cardSubtle, alignItems: 'center', justifyContent: 'center' }}><Text style={[v10.body, { fontSize: 16 }]}>{name.split(' ').map((part: string) => part[0]).join('').slice(0, 2)}</Text></View>
       <View style={{ flex: 1 }}><Text style={v10.body}>{name}</Text><Text style={v10.caption}>Henting {trip.pickup_address}</Text></View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Åpne SNAR Assist Driver" onPress={() => router.push('/driver-assist')} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><V10Icon name="help" /></Pressable>
       {trip.customer?.phone ? <Pressable accessibilityRole="button" accessibilityLabel="Ring kunden" onPress={() => void Linking.openURL(`tel:${trip.customer.phone}`).catch(() => setError('Kunne ikke åpne telefonen.'))} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><V10Icon name="phone" /></Pressable> : null}
     </View>
     {messages.isPending ? <View style={{ flex: 1, justifyContent: 'center' }}><Loader /></View> : <FlatList

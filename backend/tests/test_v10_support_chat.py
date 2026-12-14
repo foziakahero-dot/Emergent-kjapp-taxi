@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from typing import Optional
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support_answers
+import snar_assist
 from ai_configuration import provider_chat_session
 
 class HTTPException(Exception):
@@ -21,17 +22,18 @@ def endpoints(key='fixture-key'):
     source = ast.parse(Path(__file__).resolve().parents[1].joinpath('server.py').read_text())
     nodes = []
     for node in source.body:
-        if isinstance(node, ast.AsyncFunctionDef) and node.name in {
-            'ai_chat', 'create_public_support_ticket', 'create_customer_support_case', '_owned_support_trip', 'admin_tickets',
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in {
+            'ai_chat', 'create_public_support_ticket', 'create_customer_support_case', '_owned_support_trip',
+            'require_support_account', '_support_trip', 'admin_tickets',
         }:
             node.decorator_list = []
             nodes.append(node)
     chats = SimpleNamespace(insert_one=AsyncMock())
     tickets = SimpleNamespace(insert_one=AsyncMock(return_value=SimpleNamespace(inserted_id='confirmed-ticket')),
                               update_one=AsyncMock())
-    context = {'support_answers':support_answers, 'AI_LLM_KEY':key, 'AI_SYSTEM':'fixture-system', 'APP_ENV':'qa', 'provider_chat_session':provider_chat_session,
+    context = {'support_answers':support_answers, 'snar_assist':snar_assist, 'AI_LLM_KEY':key, 'AI_SYSTEM':'fixture-system', 'APP_ENV':'qa', 'provider_chat_session':provider_chat_session,
                'logging':logging, 'ChatRequest':object, 'PublicSupportRequest':object,
-               'Request':object, 'Depends':lambda value:None, 'get_current_user':None, 'require_customer':None,
+               'Request':object, 'Depends':lambda value:None, 'get_current_user':None, 'require_customer':lambda current:current,
                'HTTPException':HTTPException, '_enforce_rate_limit':AsyncMock(),
                'db':SimpleNamespace(chat_messages=chats, support_tickets=tickets,
                                     trips=SimpleNamespace(find_one=AsyncMock(return_value=None))),

@@ -139,15 +139,19 @@ export const paymentApi = {
 };
 
 export const aiApi = {
-  chat: (message: string, session_id?: string, trip_id?: string) =>
-    api.post('/ai/chat', { message, session_id, trip_id }, { timeout: 30000 }).then((r) => r.data),
+  chat: (message: string, session_id?: string, trip_id?: string, language?: "nb" | "en") =>
+    api.post('/ai/chat', { message, session_id, trip_id, language }, { timeout: 30000 }).then((r) => r.data),
   transcribe: (audio_base64: string, mime_type = 'audio/m4a', language = 'no') =>
     api.post('/ai/transcribe', { audio_base64, mime_type, language }).then((r) => r.data),
 };
 
 export const customerSupportApi = {
-  createCase: (message: string, session_id: string, trip_id?: string) =>
-    api.post('/support/cases', { message, session_id, trip_id }).then(r => r.data),
+  createCase: (message: string, session_id: string, trip_id?: string, topic?: string) =>
+    api.post('/support/cases', { message, session_id, trip_id, topic }).then(r => r.data),
+  cases: (page: number) => api.get('/support/cases', { params: { page } }).then(r => r.data),
+  case: (id: string) => api.get(`/support/cases/${id}`).then(r => r.data),
+  reply: (id: string, message: string, message_id: string) =>
+    api.post(`/support/cases/${id}/messages`, { message, message_id }).then(r => r.data),
 };
 
 export const messagesApi = {

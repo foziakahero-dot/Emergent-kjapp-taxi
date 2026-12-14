@@ -15,10 +15,10 @@ type Message = { role: 'assistant' | 'user'; text: string };
 const FAQ = ['Hvordan fungerer fastpris?', 'Jeg glemte noe i bilen', 'Endre destinasjon underveis', 'Refusjon og klage på en tur'];
 
 /** Figma Support layout, with replies and ticket IDs supplied by SNAR. */
-export function CustomerSupport({ onBack, initialMessage = '', tripId }: {
-  onBack: () => void; initialMessage?: string; tripId?: string;
+export function CustomerSupport({ onBack, initialMessage = '', tripId, category }: {
+  onBack: () => void; initialMessage?: string; tripId?: string; category?: string;
 }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const { colors } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
@@ -27,9 +27,9 @@ export function CustomerSupport({ onBack, initialMessage = '', tripId }: {
   const scroll = useRef<ScrollView>(null);
   const active = useRef(true);
   const requestLock = useRef(false);
-  const sessionId = useRef(`support_${user?.id || 'customer'}_${Date.now()}`).current;
+  const sessionId = useRef(`support_${Date.now()}`).current;
   const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState(initialMessage);
+  const [input, setInput] = useState(category ? '' : initialMessage);
   const [failed, setFailed] = useState('');
   const fullySent = useRef(0);
   const lastTicket = useRef<{ message: string; ticket: string } | null>(null);
@@ -45,7 +45,7 @@ export function CustomerSupport({ onBack, initialMessage = '', tripId }: {
     requestLock.current = true; setBusy(true); setError(''); setFailed(''); setInput('');
     if (!retry) append({ role: 'user', text: value });
     try {
-      const result = await aiApi.chat(value, sessionId, tripId);
+      const result = await aiApi.chat(value, sessionId, tripId, language);
       if (active.current) {
         setAiUnavailable(false);
         if (typeof result.reply !== 'string' || !result.reply.trim()) throw new Error(t('Ingen svar mottatt. Prøv igjen.'));
@@ -65,7 +65,7 @@ export function CustomerSupport({ onBack, initialMessage = '', tripId }: {
   const escalate = async () => {
     if (requestLock.current) return;
     const unsent = messages.slice(fullySent.current);
-    const topic = fullySent.current ? '' : initialMessage;
+    const topic = fullySent.current || category ? '' : initialMessage;
     const text = [...new Set([topic, ...unsent.filter(message => message.role === 'user').map(message => message.text), input].map(value => value.trim()).filter(Boolean))].join('\n\n');
     if (!text && lastTicket.current) {
       setError(`Henvendelsen er allerede mottatt. Saksnummer: ${lastTicket.current.ticket}.`);
@@ -76,7 +76,7 @@ export function CustomerSupport({ onBack, initialMessage = '', tripId }: {
     if (lastTicket.current?.message === text) { setError(`Denne henvendelsen er allerede mottatt. Saksnummer: ${lastTicket.current.ticket}.`); return; }
     requestLock.current = true; setBusy(true); setError('');
     try {
-      const result = await customerSupportApi.createCase(text.slice(0, 4000), sessionId, tripId);
+      const result = await customerSupportApi.createCase(text.slice(0, 4000), sessionId, tripId, category);
       if (active.current) {
         if (result?.ok !== true || !result?.ticket_id) throw new Error(t('Henvendelsen kunne ikke bekreftes.'));
         lastTicket.current = { message: text, ticket: result.ticket_id };
@@ -88,11 +88,13 @@ export function CustomerSupport({ onBack, initialMessage = '', tripId }: {
     finally { requestLock.current = false; if (active.current) setBusy(false); }
   };
 
+  const humanOnly = !!category || aiUnavailable;
+
   return <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <View style={{ paddingHorizontal: 20, paddingTop: Math.max(60, insets.top + 12) }}><V10Header title={t("Kundestøtte")} onBack={onBack} /><Text style={[v10.caption, { marginBottom: 16 }]}>{t(aiUnavailable ? 'Send en henvendelse til kundestøtte' : 'Chat med assistenten eller skriv til kundestøtte')}</Text></View>
+    <View style={{ paddingHorizontal: 20, paddingTop: Math.max(60, insets.top + 12) }}><V10Header title="SNAR Assist" onBack={onBack} /><Text style={[v10.caption, { marginBottom: 16 }]}>{language === 'en' ? 'AI assistant · Call 112 in an emergency.' : 'AI-assistent · Ring 112 ved akutt fare.'}</Text></View>
     <ScrollView ref={scroll} style={{ flex: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 16 }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: !reduced })}>
-      <View style={s.chips}>{FAQ.map(question => <Pressable testID="customer-src-components-CustomerSupport-72" key={question} onPress={() => aiUnavailable ? setInput(t(question)) : void send(t(question))} disabled={busy} style={({ pressed }) => [s.chip, pressed && { transform: [{ scale: 0.95 }] }]}><Text style={{ fontSize: 12, fontFamily: font.medium, color: colors.textSecondary }}>{t(question)}</Text></Pressable>)}</View>
-      <View style={[s.message, s.assistant, { marginBottom: 12 }]}><Text style={s.messageText}>{t('Hva trenger du hjelp med? Spør assistenten her, eller skriv til kundestøtte.')}</Text></View>
+      {!category && <View style={s.chips}>{FAQ.map(question => <Pressable testID="customer-src-components-CustomerSupport-72" key={question} onPress={() => aiUnavailable ? setInput(t(question)) : void send(t(question))} disabled={busy} style={({ pressed }) => [s.chip, pressed && { transform: [{ scale: 0.95 }] }]}><Text style={{ fontSize: 12, fontFamily: font.medium, color: colors.textSecondary }}>{t(question)}</Text></Pressable>)}</View>}
+      <View style={[s.message, s.assistant, { marginBottom: 12 }]}><Text style={s.messageText}>{category ? initialMessage : t('Hva trenger du hjelp med? Spør assistenten her, eller skriv til kundestøtte.')}</Text></View>
       <View style={{ gap: 10 }}>
         {messages.map((message, index) => <View key={index} style={{ alignItems: message.role === 'user' ? 'flex-end' : 'flex-start' }}>
           {message.role === 'user' ? <View style={[s.message, { borderBottomRightRadius: 6, backgroundColor: colors.surfaceInverse }]}><Text style={[s.messageText, { color: colors.onInverse }]}>{message.text}</Text></View> : <View style={[s.message, s.assistant]}><Text style={s.messageText}>{message.text}</Text></View>}
@@ -104,8 +106,8 @@ export function CustomerSupport({ onBack, initialMessage = '', tripId }: {
     </ScrollView>
     <View style={[s.composer, { paddingBottom: insets.bottom + 112 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <TextInput style={s.input} placeholder={t('Skriv til oss…')} placeholderTextColor={colors.textMuted} value={input} editable={!busy} onChangeText={setInput} onSubmitEditing={() => aiUnavailable ? void escalate() : void send()} returnKeyType="send" maxLength={4000} testID="support-message-input" />
-        <Pressable onPress={() => aiUnavailable ? void escalate() : void send()} disabled={busy || !input.trim()} accessibilityRole="button" accessibilityLabel={t(aiUnavailable ? 'Send til kundestøtte' : 'Send til AI-assistent')} style={({ pressed }) => [{ opacity: busy || !input.trim() ? 0.55 : 1 }, pressed && { transform: [{ scale: 0.9 }] }]} testID="support-send">
+        <TextInput style={s.input} placeholder={t('Skriv til oss…')} placeholderTextColor={colors.textMuted} value={input} editable={!busy} onChangeText={setInput} onSubmitEditing={() => humanOnly ? void escalate() : void send()} returnKeyType="send" maxLength={4000} testID="support-message-input" />
+        <Pressable onPress={() => humanOnly ? void escalate() : void send()} disabled={busy || !input.trim()} accessibilityRole="button" accessibilityLabel={t(humanOnly ? 'Send til kundestøtte' : 'Send til AI-assistent')} style={({ pressed }) => [{ opacity: busy || !input.trim() ? 0.55 : 1 }, pressed && { transform: [{ scale: 0.9 }] }]} testID="support-send">
           <View style={s.send}><Icon name="send" size={20} color={colors.accentOn} /></View>
         </Pressable>
       </View>
