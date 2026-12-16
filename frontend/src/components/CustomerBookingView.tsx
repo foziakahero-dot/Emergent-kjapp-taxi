@@ -17,7 +17,9 @@ import { V10Action, v10 } from '@/src/components/V10UI';
 import { GooglePaySetupButton } from './GooglePaySetupButton';
 import { AvailableDriverList } from './AvailableDriverList';
 import { MapCarData } from '@/src/lib/liveCars';
-import { V10CategoryImage } from './V10CategoryImage';
+import { RideArt, VehicleStudio } from './VehicleStudio';
+import { badges } from '@/src/lib/vehicleComparison';
+import * as Haptics from 'expo-haptics';
 import { useReducedMotion } from '@/src/components/Motion';
 import { colors, font, useColorTheme, themedStyles } from '@/src/theme';
 import { kr } from '@/src/lib/format';
@@ -52,6 +54,8 @@ export function CustomerBookingView(p: Props) {
   const insets = useSafeAreaInsets();
   const [homeHeight, setHomeHeight] = useState(500);
   const vehicleName = vehicleNames[p.vehicle] || 'SNAR';
+  const chosen = vehicleChoices.find(c => c.type === p.vehicle);
+  const highlights = badges(vehicleChoices.map(c => c.type), p.estimate?.options, p.pickupOptions, p.quoteFresh !== false);
   const pickupOption = p.pickupOptions?.[p.vehicle];
   const pickupSummary = pickupOption ? pickupEstimate(pickupOption)
     : p.pickupOptions ? 'Ingen ledige sjåfører for denne biltypen akkurat nå. Velg en annen biltype, endre hentested eller søk likevel.'
@@ -103,15 +107,18 @@ export function CustomerBookingView(p: Props) {
       {p.travelDetails}
       {!p.locationReady ? locationActions : null}
       {error}<View style={{ flexDirection: 'row', gap: 8 }}><View style={{ width: 56 }}><Pressable testID="route-adjust-pickup" accessibilityRole="button" accessibilityLabel="Juster hentested" onPress={() => p.onSearch('pickup')} style={{ height: 56, borderRadius: 16, backgroundColor: colors.cardSubtle, alignItems: 'center', justifyContent: 'center' }}><V10Icon name="pickup" /></Pressable></View><View style={{ flex: 1 }}><V10Action testID="route-choose-vehicle" label="Velg bil" disabled={!p.canReview} onPress={() => p.onStage('vehicles')} /></View></View>
-    </> : p.stage === 'vehicles' ? <><Text style={[v10.title, { marginBottom: 4 }]}>Velg bil</Text><Text style={[v10.secondary, { marginBottom: 16 }]}>Fast pris før du bestiller</Text>
+    </> : p.stage === 'vehicles' ? <><View style={{flexDirection:'row', alignItems:'center', justifyContent:'space-between', marginBottom:6}}>
+        <Text style={v10.title}>Velg bil</Text>
+        {chosen && <VehicleStudio key={chosen.type} kind={chosen.type} title={chosen.name} />}
+      </View>
       <Text testID="booking-price-updates" accessibilityLiveRegion="polite" style={[v10.caption, { marginBottom: 10 }]}>{p.quoteFresh === false ? 'Henter ny pris …' : 'Du ser prisen før du bekrefter turen.'}</Text>
-      <View style={{ gap: 6 }}>{vehicleChoices.map(choice => <VehicleChoice key={choice.type} choice={choice} selected={p.vehicle === choice.type} fresh={p.quoteFresh !== false}
+      <View style={{ gap: 6 }}>{vehicleChoices.map(choice => <VehicleChoice key={choice.type} choice={choice} tags={highlights[choice.type] || []} selected={p.vehicle === choice.type} fresh={p.quoteFresh !== false}
         option={p.estimate?.options?.find((option: any) => option.vehicle_type === choice.type)}
         pickup={p.pickupOptions ? p.pickupOptions[choice.type] ?? null : undefined} onSelect={p.onVehicle} />)}</View>
       <View style={{ marginTop: 12 }}>{pickupStatus}{priceDetails}</View>
       {p.availableDrivers?.some(car => car.type === p.vehicle) ? <AvailableDriverList cars={p.availableDrivers.filter(car => car.type === p.vehicle)} point={p.driverPosition} /> : null}
       <Pressable testID="booking-payment-row" accessibilityRole="button" accessibilityLabel={`Endre betaling. ${paymentLabel(p.payment)}`} onPress={() => p.onStage('payment')} style={{ flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 54, paddingHorizontal: 14, paddingVertical: 12, marginVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface }}><V10Icon name={p.payment?.type === 'cash' ? 'cash' : 'payment'} size={22} /><Text style={[v10.body, { flex: 1 }]}>{!p.payment && p.cashEnabled ? 'Velg betalingsmåte' : paymentLabel(p.payment)}</Text><Text style={v10.caption}>Endre</Text><V10Icon name="chevR" size={18} color={colors.textMuted} /></Pressable>
-      {error}<V10Action testID="booking-review" label={`Bestill ${vehicleName} · ${kr(p.price)}`} disabled={!p.canReview} onPress={() => p.onReview(true)} />
+      {error}<V10Action testID="booking-review" label={p.quoteFresh === false ? 'Henter ny pris …' : validVehiclePrice(p.price) ? `Se over ${vehicleName} · ${kr(p.price)}` : 'Velg en tilgjengelig bil'} disabled={!p.canReview} onPress={() => p.onReview(true)} />
     </> : <><Text style={[v10.heading, { marginBottom: 14 }]}>Betal med</Text>
       <View style={{ borderRadius: 22, overflow: 'hidden', backgroundColor: colors.cardSubtle }}>
         {Platform.OS === 'ios' ? p.wallet?.kind === 'apple' ? <View style={{ padding: 12, gap: 8 }}><Text style={v10.caption}>SNAR reserverer avtalt beløp ved bestilling og trekker det endelige turbeløpet etter turen.</Text><ApplePaySetupButton onPress={() => p.onWallet?.()} disabled={p.busy || !p.onWallet} testID="booking-pay-apple" /></View> : <PaymentChoice id="apple" icon="apple" title="Apple Pay" subtitle="Ikke tilgjengelig på denne enheten" disabled onPress={() => {}} /> : null}
@@ -146,7 +153,7 @@ function pickupEstimate(pickup: PickupOption) {
   const distance = pickup.distance_km.toLocaleString('nb-NO');
   return minutes != null ? `Ca. ${minutes} min til henting · ${distance} km unna` : `Nærmeste ledige bil er ${distance} km unna`;
 }
-function VehicleChoice({ choice, option, selected, fresh, pickup, onSelect }: { choice: typeof vehicleChoices[number]; option: any; selected: boolean; fresh: boolean; pickup?: PickupOption | null; onSelect: (type: string) => void }) {
+function VehicleChoice({ choice, option, selected, fresh, pickup, onSelect, tags }: { tags: string[]; choice: typeof vehicleChoices[number]; option: any; selected: boolean; fresh: boolean; pickup?: PickupOption | null; onSelect: (type: string) => void }) {
   useColorTheme();
   const reduced = useReducedMotion();
   const progress = useRef(new Animated.Value(selected ? 1 : 0)).current;
@@ -161,14 +168,29 @@ function VehicleChoice({ choice, option, selected, fresh, pickup, onSelect }: { 
   const disabled = !supported || !fresh;
   const seats = Number.isInteger(option?.passenger_seats) && option.passenger_seats > 0 ? option.passenger_seats : null;
   const availability = pickup ? pickupEstimate(pickup) : pickup === null ? 'Ingen ledige akkurat nå' : '';
+  const bags = Number.isInteger(option?.luggage_capacity) && option.luggage_capacity >= 0 ? option.luggage_capacity : null;
+  const capacity = [seats && `${seats} seter`, bags !== null && `${bags} kolli`].filter(Boolean).join(' · ');
+  const shortEta = pickup && Number.isFinite(pickup.eta_min) && (pickup.eta_min ?? 0) > 0
+    ? `Ca. ${pickup.eta_min} min` : availability;
   return <Pressable testID={`vehicle-${choice.type}`} accessibilityRole="radio" accessibilityState={{ checked: selected, disabled }} disabled={disabled}
-    accessibilityLabel={`${choice.name}${seats ? `, ${seats} seter` : ''}. ${!fresh ? 'Oppdaterer pris' : supported ? kr(option.price) : 'Ikke tilgjengelig'}${supported && availability ? `. ${availability}` : ''}`}
-    onPress={() => { if (!disabled) onSelect(choice.type); }} style={[styles.vehicle, disabled && { opacity: .5 }]}>
+    accessibilityLabel={`${[choice.name, capacity, ...tags].filter(Boolean).join(', ')}. ${!fresh ? 'Oppdaterer pris' : supported ? kr(option.price) : 'Ikke tilgjengelig'}${supported && availability ? `. ${availability}` : ''}`}
+    onPress={() => { if (!disabled && !selected) {
+      onSelect(choice.type);
+      if (!reduced && Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => {});
+    } }} style={[styles.vehicle, selected && { minHeight: 94 }, disabled && { opacity: .5 }]}>
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 18, borderWidth: 1.5,
       opacity: progress, borderColor: colors.accent, backgroundColor: colors.accentSoft }]} />
-    <V10CategoryImage kind={choice.type} selected={selected} />
-    <View style={{ flex: 1, minWidth: 0 }}><Text style={[v10.body, { fontFamily: font.semibold }]}>{choice.name}</Text><Text style={[v10.caption, { marginTop: 3 }]}>{supported ? availability || (seats ? `${seats} seter` : choice.note) : 'Ikke tilgjengelig'}</Text></View>
-    <BookingPrice amount={supported ? option.price : null} />
+    <RideArt kind={choice.type} selected={selected} />
+    <View style={{ flex:1, minWidth:0, gap:3 }}>
+      <Text style={[v10.body,{ fontFamily:font.semibold }]}>{choice.name}</Text>
+      <Text style={v10.caption}>{!fresh ? 'Henter ny pris …' : !supported ? 'Ikke tilgjengelig' : shortEta || choice.note}</Text>
+      {supported && capacity ? <Text style={v10.caption}>{capacity}</Text> : null}
+      {tags.length ? <Text style={[v10.caption,{ color:colors.text, fontFamily:font.semibold }]}>{tags.join(' · ')}</Text> : null}
+    </View>
+    <View style={{alignItems:'flex-end',gap:4}}>
+      <BookingPrice amount={fresh && supported ? option.price : null} />
+      {selected && !disabled ? <Text style={[v10.caption,{fontFamily:font.semibold}]}>✓ Valgt</Text> : null}
+    </View>
   </Pressable>;
 }
 export function validVehiclePrice(price: any) { return typeof price === 'number' && Number.isFinite(price) && price > 0; }
