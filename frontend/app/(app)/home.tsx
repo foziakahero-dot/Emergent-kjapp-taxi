@@ -17,7 +17,7 @@ import { ActiveTripCard, LIVE_TRIP_STATUSES } from '@/src/components/ActiveTripC
 import { useHideTabBar } from '@/src/components/FloatingTabBar';
 import { Text, TextInput } from '@/src/components/Typography';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -37,7 +37,7 @@ export default function Home() {
   useColorTheme();
   const router = useRouter();
   const { user } = useAuth();
-  const { retryTripId } = useLocalSearchParams<{ retryTripId?: string }>();
+  const { retryTripId, prai } = useLocalSearchParams<{ retryTripId?: string; prai?: string }>();
   const insets = useSafeAreaInsets();
   const [mapOnly, setMapOnly] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -222,6 +222,41 @@ export default function Home() {
     }
   }, []);
 
+  // A QR code selects a pickup only. Normal pricing, payment and dispatch still apply.
+  const [placesLoaded, setPlacesLoaded] = useState(false);
+  const handledQr = useRef(false);
+  useEffect(() => {
+    if (!prai) { handledQr.current = false; return; }
+    if (handledQr.current || !focused || !foreground || !user?.id || !activeTripChecked ||
+        (prai !== 'her' && !placesLoaded)) return;
+    handledQr.current = true;
+    router.setParams({ prai: undefined });
+    if (activeTrip || activeTripOffline || booking || bookingLock.current || retryTripId || dropoff || searchOpen) {
+      Alert.alert('SNAR Prai', 'Fullfør pågående bestilling eller sjekk forbindelsen før du skanner igjen.');
+      return;
+    }
+    const result = qrPickup(prai, featured);
+    if (!result) {
+      Alert.alert('Ukjent hentested', 'Sjekk koden eller velg hentested manuelt.');
+      return;
+    }
+    const fixed = result.kind === 'fixed' ? result.place : null;
+    Alert.alert('SNAR Prai', fixed ? 'Hent meg ved ' + fixed.name + '?' :
+      'Kontroller hentestedet før du velger reisemål. Du ser prisen før du bestiller.', [
+      { text: 'Avbryt', style: 'cancel' },
+      { text: 'Fortsett', onPress: () => {
+        if (bookingLock.current || queryClient.getQueryData<any>(['customer-active-trip', user.id])?.trip_id) return;
+        setQuote(null);
+        setSelectedPickup(fixed);
+        setMapFocusRevision(n => n + 1);
+        setSearchTarget(fixed || locationReady ? 'dropoff' : 'pickup');
+        setSearchOpen(true);
+        setMapOnly(false);
+      } },
+    ]);
+  }, [prai, focused, foreground, user?.id, activeTripChecked, placesLoaded, router, activeTrip,
+      activeTripOffline, booking, retryTripId, dropoff, searchOpen, featured, queryClient, locationReady]);
+
   const locationActionLabel = locationIssue === 'settings' && Platform.OS !== 'web' ? 'Åpne posisjonsinnstillinger'
     : !locationIssue || locationIssue === 'permission' || locationIssue === 'settings' ? 'Gi tilgang til posisjon' : 'Finn posisjonen min';
   const locationHint = locationSettingsError ? 'Kunne ikke åpne innstillingene. Du kan velge hentested manuelt.'
@@ -243,7 +278,8 @@ export default function Home() {
     // Respect the manual-address choice; only an explicit location action opens the OS prompt.
     void refreshLocation(false);
     let current = true;
-    placesApi.list(true).then((r) => { if (current) setFeatured(r.places || []); }).catch(() => {});
+    placesApi.list(true).then((r) => { if (current) setFeatured(Array.isArray(r.places) ? r.places : []); }).catch(() => {})
+      .finally(() => { if (current) setPlacesLoaded(true); });
     return () => { current = false; locationSequence.current++; };
   }, [refreshLocation]);
 
@@ -601,6 +637,15 @@ export function SearchSheet({ visible = true, onClose, onSelect, onVoice, featur
       </ScrollView>
     </SheetFrame>
   </KeyboardAvoidingView>;
+}
+
+export function qrPickup(value: unknown, places: any[]) {
+  if (value === 'her') return { kind: 'nearby' } as const;
+  if (typeof value !== 'string' || !/^[a-z0-9-]{1,48}$/.test(value)) return null;
+  const matches = places.filter(p => p?.slug === value && p.qr_pickup === true);
+  if (matches.length !== 1) return null;
+  const place = normalizeSearchPlace(matches[0]);
+  return place ? { kind: 'fixed', place } as const : null;
 }
 
 export function normalizeSearchPlace(place: any): { name: string; lat: number; lng: number; address?: string } | null {
