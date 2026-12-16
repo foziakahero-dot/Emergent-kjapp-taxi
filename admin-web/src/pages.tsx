@@ -843,7 +843,7 @@ export function Support() {
       <h2 className="card-title">Vaktinnstillinger</h2>
       <ErrorBanner msg={settings.err}/>
       {settings.data && <><p>Varslingsmodus {settings.data.delivery_mode}</p><div className="toolbar">
-        {[['primary_id', 'Vaktansvarlig'], ['backup_id', 'Reservevakt'], ['follow_up_id', 'E-postmottaker']].map(([field, label]) =>
+        {[['primary_id', 'Vaktansvarlig'], ['backup_id', 'Reservevakt'], ['follow_up_id', 'Ansvarlig for personlig oppfølging og e-post']].map(([field, label]) =>
           <label key={field}>{label} <select className="select" value={settings.data.on_call[field] || ''} disabled={busy || !settings.data.can_edit} onChange={e => changeOnCall(field, e.target.value)}>
             <option value="">Ingen valgt</option>{settings.data.staff.map((person: any) => <option key={person.id} value={person.id}>{person.name}</option>)}
           </select></label>)}
@@ -868,6 +868,7 @@ export function Support() {
       </section>
       <Card>{ticket ? <>
         <h2 className="card-title" style={{marginBottom:16}}>{ticket.subject}</h2>
+        {ticket.personal_review && <p role="status">Personlig oppfølging · {ticket.assignee_id ? 'Tildelt medarbeider' : 'Velg en ansvarlig medarbeider'}</p>}
         <KV k="Saksnummer" v={<span className="mono">{ticket.id}</span>}/><KV k="Kategori" v={ticket.category}/><KV k="Opprettet" v={fmtDate(ticket.created_at)}/>
         {ticket.contact_email ? <KV k="Kontakt" v={ticket.contact_email}/> : null}
         {ticket.trip_id ? <KV k="Tilknyttet tur" v={<Link to={`/trips?q=${encodeURIComponent(ticket.trip_id)}`}>{ticket.trip_id}</Link>}/> : null}

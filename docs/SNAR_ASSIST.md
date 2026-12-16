@@ -33,3 +33,11 @@ Skjermbildene er fra de faktiske Expo- og adminappene i nettleser, koblet til en
 Backendtestene dekker kunnskapsbase, AI-feil og testaliaser, utgående deduplisering og eskalering. En separat lokal FastAPI- og MongoDB-instans ble brukt til å kontrollere autentisering, rolle- og kontoisolasjon, turkontekst, engelsk betalingsstatus, kritisk sak, internnotater, deduplisert saksdialog og supportstatistikk. Ved utviklergjennomgang må ny kundetekst og sjåførtekst i kunnskapsbasen gjennom ordinær innholdsgodkjenning.
 
 Produksjonsintegrasjoner, faktiske utsendelser, leveringskvitteringer og kjøring på iOS- og Android-enheter må verifiseres separat.
+
+## Personlig oppfølging
+
+I Support Center velger superadmin ønsket aktiv supportkonto under «Ansvarlig for personlig oppfølging og e-post». Valget gjelder også e-postmottaker ved ordinært saksinntak. Personlige saker, klager, refusjoner, oppgjør og direkte meldinger til driftssentralen tildeles denne medarbeideren ved opprettelse. Kritiske saker følger eksisterende vaktløp. Hvis ingen gyldig ansvarlig finnes, blir saken i fellesinnboksen. Andre med supporttilgang kan fortsatt lese og besvare saken.
+
+I begge apper foreslås personlig behandling ved bestemte formuleringer og gjentatte spørsmål. Brukeren velger selv å sende egne meldinger og utkast fra samtalen. Ved mer enn 4000 tegn må brukeren sende et sammendrag. AI-svar legges ikke ved. En bekreftet innsending åpner sakstråden. Ved automatisk opprettet hastesak vises en lenke til saken. Varselkanaler beholder eksisterende aktiveringskrav.
+
+Rull ut backend først. Test med testkontoer i begge apper, sjekk tildeling og at svar vises bare hos rett bruker. Kontroller vakter og mottaker før aktivering av varsler.

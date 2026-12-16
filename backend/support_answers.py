@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from bson import ObjectId
 
 from snar_assist import TOPICS, delivery_mode
+from support_review import routing_fields
 
 import httpx
 
@@ -86,6 +87,7 @@ async def create_case(collection, owner, session, text, *, urgent=False, trip_id
     ref = ObjectId(hashlib.sha256("\0".join(key).encode()).hexdigest()[:24])
     source = "driver_app" if owner.get("role") == "driver" else "customer_app"
     created = datetime.now(timezone.utc).isoformat()
+    routing = await routing_fields(collection.database, topic) if not urgent and topic in {"review", "complaint", "refund", "payout", "dispatch"} else {}
     await collection.update_one(
         {"_id": ref},
         {"$setOnInsert": {
@@ -101,6 +103,7 @@ async def create_case(collection, owner, session, text, *, urgent=False, trip_id
             "assist_intake_pending": delivery_mode() != "off",
             **({"assist_critical_at": created} if urgent else {}),
             "notes": [],
+            **routing,
         }},
         upsert=True,
     )
