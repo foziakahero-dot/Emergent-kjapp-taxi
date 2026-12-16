@@ -20,17 +20,29 @@ export default function DriverAssist() {
   const [topic, setTopic] = useState('');
   const [messages, setMessages] = useState<{ user: string; reply: string }[]>([]);
   const [error, setError] = useState('');
+  const [ticketId, setTicketId] = useState('');
+  const [summaryOnly, setSummaryOnly] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const send = async (text: string, category?: string, human = false) => {
     const value = text.trim();
     if (lock.current || !value) return;
+    if (human && value.length > 4000) {
+      setSummaryOnly(true); setTopic('review');
+      setError('Samtalen er for lang. Skriv et sammendrag på 10–4000 tegn. Kun sammendraget sendes.');
+      return;
+    }
     lock.current = true;
     setBusy(true); setError('');
     try {
       const result = human
         ? await driverSupportApi.createCase(value, session, category || 'dispatch')
         : await driverSupportApi.chat(value, session, category);
+      if (human && !result?.ticket_id) throw new Error('Kunne ikke bekrefte saken.');
+      if (result.ticket_id) {
+        setTicketId(result.ticket_id);
+        if (human) router.replace({ pathname: '/driver-support-cases', params: { caseId: result.ticket_id } });
+      }
       setMessages(history => [...history, {
         user: value, reply: human ? `Driftssentralen har mottatt sak ${result.ticket_id}.` : result.reply,
       }]);
@@ -40,6 +52,10 @@ export default function DriverAssist() {
     finally { lock.current = false; setBusy(false); }
   };
 
+  const historyText = [...new Set([...messages.map(m => m.user), draft.trim()].filter(Boolean))].join('\n\n');
+  const suggest = messages.length > 1 || !!error || messages.some(m =>
+    /mangler oppgjør|manglende utbetaling|feil provisjon|klage|snakk med|usman|menneske/i.test(m.user)
+    || /send spørsmålet til/i.test(m.reply));
   return <V10Screen testID="driver-snar-assist">
     <V10Header title="SNAR Assist Driver" onBack={() => router.canGoBack() ? router.back() : router.replace('/(driver)/profile')} />
     <Text style={v10.secondary}>AI-assistent for sjåfører. Ved akutt fare, ring 112.</Text>
@@ -56,16 +72,22 @@ export default function DriverAssist() {
     {messages.map((entry, index) => <V10Group key={index} style={{ marginTop: 10, padding: 14, gap: 6 }}>
       <Text style={v10.caption}>{entry.user}</Text><Text style={v10.body}>{entry.reply}</Text>
     </V10Group>)}
-    <V10Section title={topic === 'safety' ? 'Beskriv hendelsen' : topic ? 'Melding til driftssentralen' : 'Spør AI-assistenten'}>
+    {ticketId ? <V10Action label="Åpne sak og svar" onPress={() => router.push({ pathname: '/driver-support-cases', params: { caseId: ticketId } })} /> : null}
+    {!ticketId && !topic && <View style={{ gap: 8, marginTop: 14 }}>
+      <Text style={v10.secondary}>{suggest ? 'Trenger du en personlig vurdering? ' : ''}Egne meldinger og utkast deles med SNAR-support. Du får svar i Mine supportsaker.</Text>
+      <V10Action kind="soft" label="Send til supportansvarlig" disabled={busy}
+        onPress={() => historyText.length >= 10 ? void send(historyText, 'review', true) : setTopic('review')} />
+    </View>}
+    <V10Section title={topic === 'review' ? (summaryOnly ? 'Skriv et sammendrag' : 'Melding til supportansvarlig') : topic === 'safety' ? 'Beskriv hendelsen' : topic ? 'Melding til driftssentralen' : 'Spør AI-assistenten'}>
       <View style={{ gap: 10 }}>
         <TextInput multiline value={draft} onChangeText={setDraft} editable={!busy} maxLength={4000}
           accessibilityLabel="Melding" placeholder="Skriv her…" placeholderTextColor={colors.textMuted}
           style={{ padding: 14, borderRadius: 14, backgroundColor: colors.surface }} />
         {error ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{error}</Text> : null}
-        <V10Action label={topic ? 'Send til driftssentralen' : 'Spør assistenten'} busy={busy}
+        <V10Action label={topic === 'review' ? 'Send til supportansvarlig' : topic ? 'Send til driftssentralen' : 'Spør assistenten'} busy={busy}
           disabled={busy || (topic ? draft.trim().length < 10 : !draft.trim())}
           onPress={() => void send(draft, topic || undefined, !!topic)} />
-        {topic ? <V10Action kind="soft" label="Tilbake til AI-chat" disabled={busy} onPress={() => setTopic('')} /> : null}
+        {topic ? <V10Action kind="soft" label="Tilbake til AI-chat" disabled={busy} onPress={() => { setSummaryOnly(false); setTopic(''); }} /> : null}
       </View>
     </V10Section>
   </V10Screen>;

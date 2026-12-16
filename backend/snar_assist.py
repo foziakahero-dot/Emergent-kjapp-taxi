@@ -13,7 +13,7 @@ from snar_assist_sms import enqueue_dry_run, plan_sms, qa_dry_run_enabled
 
 APP_SOURCES = ("customer_app", "driver_app")
 TOPICS = {
-    "general": "Generell henvendelse", "lost_item": "Gjenglemt eiendel",
+    "review": "Personlig oppfølging", "general": "Generell henvendelse", "lost_item": "Gjenglemt eiendel",
     "complaint": "Klage", "refund": "Refusjonsforespørsel",
     "safety": "Sikkerhetshendelse", "dispatch": "Kontakt driftssentralen",
     "active_trip": "Aktivt oppdrag", "payout": "Betaling og oppgjør",
