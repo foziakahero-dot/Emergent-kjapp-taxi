@@ -7,6 +7,7 @@ import os
 import asyncio
 import html as html_escape
 import math
+import heapq
 import random
 import secrets
 import json
@@ -1474,6 +1475,7 @@ async def lifespan(app: FastAPI):
     # Restore encrypted admin configuration before workers or onboarding start.
     await integration_settings.refresh()
     await db.users.create_index("email", unique=True)
+    await db.users.create_index([("role", 1), ("online", 1), ("approved", 1), ("last_location_at", -1)])
     await db.users.create_index(f"{PROOF}.attempt", sparse=True)
     await db.users.create_index("phone_e164", unique=True,
         partialFilterExpression={"role": "user", "phone_e164": {"$type": "string"}})
@@ -1980,7 +1982,7 @@ async def pickup_options(body: NearbyCarsRequest, request: Request, current=Depe
     await _enforce_rate_limit(request, "pickup-options", 120, 60)
     candidates = await _dispatch_candidates(
         body.lat, body.lng, _required_driver_capabilities(body.special_needs),
-        vehicle_type=body.vehicle_type, customer_id=current["id"],
+        vehicle_type=body.vehicle_type, customer_id=current["id"], first_only=bool(body.vehicle_type),
     )
     nearest = {}
     for candidate in candidates:
@@ -4427,7 +4429,10 @@ def _recent_driver_reservation(locked_at, now=None) -> bool:
         return False
 
 
-async def _dispatch_candidates(lat: float, lng: float, required_capabilities=None, vehicle_type: Optional[str] = None, customer_id: Optional[str] = None) -> list:
+async def _dispatch_candidates(
+    lat: float, lng: float, required_capabilities=None, vehicle_type: Optional[str] = None,
+    customer_id: Optional[str] = None, *, exclude_ids=(), first_only: bool = False,
+) -> list:
     """Real, available drivers sorted by actual distance to pickup.
 
     The nearest eligible driver can be offered the trip regardless of pickup distance.
@@ -4440,14 +4445,14 @@ async def _dispatch_candidates(lat: float, lng: float, required_capabilities=Non
     test_customer = ride_testing.is_test_customer(customer_id)
     required = set(required_capabilities or [])
     fresh = (datetime.now(timezone.utc) - timedelta(seconds=GPS_FRESH_SECONDS)).isoformat()
-    busy = set()
+    busy = set(exclude_ids)
     async for t in db.trips.find(_real_trip_filter({"$or": [
         {"status": {"$in": ACTIVE_TRIP_STATUSES}},
         {"status": "arrived", "payment_flow": "cash", "payment_status": "cash_due"},
     ]}), {"driver_id": 1}):
         if t.get("driver_id"):
             busy.add(t["driver_id"])
-    out = []
+    ranked = []
     async for d in db.users.find(
         {"role": "driver", "approved": True,
          **({"legal_accepted": True, "legal_version": CURRENT_LEGAL_VERSION} if test_customer else
@@ -4461,7 +4466,20 @@ async def _dispatch_candidates(lat: float, lng: float, required_capabilities=Non
          "car": 1, "plate": 1, "vehicle_access_mode": 1, "allowed_vehicle_ids": 1, "profile_photo_path": 1},
     ):
         did = str(d["_id"])
-        if did in busy or await _fleet_is_suspended(d.get("fleet_id")):
+        if did in busy or (required and not required.issubset(d.get("capabilities") or [])):
+            continue
+        distance = haversine_km(lat, lng, d["last_lat"], d["last_lng"])
+        # Preserve cursor order for ties without comparing driver documents.
+        ranked.append((distance, len(ranked), d))
+
+    # Only the next eligible offer needs expensive fleet and compliance lookups.
+    # No eligibility decisions are cached across requests.
+    heapq.heapify(ranked)
+    out = []
+    while ranked:
+        distance, _, d = heapq.heappop(ranked)
+        did = str(d["_id"])
+        if await _fleet_is_suspended(d.get("fleet_id")):
             continue
         assigned_vehicle = await _assigned_fleet_vehicle(d, required=False)
         if not assigned_vehicle:
@@ -4470,15 +4488,13 @@ async def _dispatch_candidates(lat: float, lng: float, required_capabilities=Non
         if not compliance.get("operational"):
             await _block_driver_new_work(did, compliance["message"])
             continue
-        if required and not required.issubset(set(d.get("capabilities") or [])):
-            continue
         driver_vehicle_type = assigned_vehicle.get("vehicle_type") or "ai-first"
         if vehicle_type and driver_vehicle_type != vehicle_type:
             continue
-        distance = haversine_km(lat, lng, d["last_lat"], d["last_lng"])
         out.append({"id": did, "km": distance, "vehicle_type": driver_vehicle_type,
                     "lat": d["last_lat"], "lng": d["last_lng"]})
-    out.sort(key=lambda x: x["km"])
+        if first_only:
+            break
     return out
 
 
@@ -4501,9 +4517,9 @@ async def offer_trip_to_next_driver(trip: dict) -> Optional[str]:
         trip.get("pickup_lng"),
         _required_driver_capabilities(trip.get("special_needs")),
         trip.get("vehicle_type") or "ai-first",
-        customer_id=trip.get("user_id"),
+        customer_id=trip.get("user_id"), exclude_ids=tried, first_only=True,
     )
-    nxt = next((c for c in cands if c["id"] not in tried), None)
+    nxt = cands[0] if cands else None
     commission = await _commission_for_trip(trip)
     earnings = int(round((trip.get("price") or 0) * (1 - commission)))
     title = f"Ny tur · {earnings} kr til deg"
