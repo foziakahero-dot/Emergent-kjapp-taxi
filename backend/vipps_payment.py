@@ -1,4 +1,4 @@
-"""Isolated Vipps/MobilePay ePayment reservation flow for QA rides."""
+"""Isolated Vipps/MobilePay ePayment reservation flow with separate QA and live credentials."""
 import base64
 import hashlib
 import hmac
@@ -30,18 +30,38 @@ SECRETS = (
 )
 
 
+LIVE_API = "https://api.vipps.no"
+LIVE_ORIGIN = "https://api.snarapp.no"
+LIVE_KEYS = tuple(name.replace("QA_", "SNAR_", 1) for name in SECRETS)
+
+
+def live():
+    return os.getenv("APP_ENV", "").strip().lower() == "production"
+
+
+def credential(index):
+    return os.getenv((LIVE_KEYS if live() else SECRETS)[index], "").strip()
+
+
 def credentials_present():
-    return (os.getenv("APP_ENV", "").strip().lower() == "qa"
-            and all(os.getenv(key, "").strip() for key in SECRETS)
-            and bool(re.fullmatch(r"\d{4,10}", os.getenv(SECRETS[3], "").strip())))
+    if live():
+        # Keep settlement and callbacks available when new reservations are paused.
+        if (os.getenv("SNAR_VIPPS_LIVE_ALLOWED") != "true"
+                or os.getenv("SNAR_VIPPS_RETURN_ORIGIN") != LIVE_ORIGIN):
+            return False
+    elif os.getenv("APP_ENV", "").strip().lower() != "qa":
+        return False
+    return all(credential(i) for i in range(len(SECRETS))) and bool(
+        re.fullmatch(r"\d{4,10}", merchant_number()))
 
 
 def vipps_configured():
-    return credentials_present() and os.getenv("QA_VIPPS_ENABLED", "").strip().lower() == "true"
+    flag = "SNAR_VIPPS_ENABLED" if live() else "QA_VIPPS_ENABLED"
+    return credentials_present() and os.getenv(flag, "").strip().lower() == "true"
 
 
 def merchant_number():
-    return os.getenv(SECRETS[3], "").strip()
+    return credential(3)
 
 
 def valid_reference(value):
@@ -75,16 +95,16 @@ class VippsClient:
 
     async def request(self, method, reference, path="", *, payload=None, operation=None, missing_ok=False):
         if not credentials_present() or not valid_reference(reference):
-            raise HTTPException(503, "Vipps/MobilePay er utilgjengelig i QA.")
-        subscription_key = os.environ[SECRETS[2]].strip()
-        scope = (merchant_number(), os.environ[SECRETS[0]].strip())
+            raise HTTPException(503, "Vipps/MobilePay er utilgjengelig.")
+        subscription_key = credential(2)
+        scope = (merchant_number(), credential(0), LIVE_API if live() else API)
         headers = {"Ocp-Apim-Subscription-Key": subscription_key, "Merchant-Serial-Number": scope[0],
                    "Vipps-System-Name": "SNAR", "Vipps-System-Version": "1.0.1"}
         try:
-            async with httpx.AsyncClient(base_url=API, timeout=httpx.Timeout(8, connect=3)) as client:
+            async with httpx.AsyncClient(base_url=scope[2], timeout=httpx.Timeout(8, connect=3)) as client:
                 if not self.token or time.monotonic() >= self.expires_at or self.token_scope != scope:
                     response = await client.post("/accesstoken/get", headers={
-                        **headers, "client_id": scope[1], "client_secret": os.environ[SECRETS[1]].strip(),
+                        **headers, "client_id": scope[1], "client_secret": credential(1),
                     })
                     response.raise_for_status()
                     auth = response.json()
@@ -158,7 +178,9 @@ class VippsReservations:
 
     async def record(self, trip):
         record = await self.db.payment_transactions.find_one(self.record_query(trip))
-        if record and (record.get("merchant_serial_number") != merchant_number() or record.get("test_mode") is not True):
+        expected_test_mode = not live()
+        if record and (record.get("merchant_serial_number") != merchant_number()
+                       or record.get("test_mode") is not expected_test_mode):
             raise HTTPException(409, "Reservasjonen tilhører et annet betalingsmiljø.")
         return record
 
@@ -169,7 +191,7 @@ class VippsReservations:
     async def authorize(self, trip):
         reference = trip["trip_id"]
         if not vipps_configured():
-            raise HTTPException(503, "Vipps/MobilePay er utilgjengelig i QA.")
+            raise HTTPException(503, "Vipps/MobilePay er utilgjengelig.")
         if not await self.db.trips.find_one({"trip_id": reference, "user_id": trip["user_id"], "status": "payment_authorizing"}):
             raise HTTPException(409, "Turen venter ikke på betalingsgodkjenning.")
         amount = int(trip["reservation_limit_ore"])
@@ -179,7 +201,7 @@ class VippsReservations:
             try:
                 await self.db.payment_transactions.update_one(query, {"$setOnInsert": {
                     **query, "session_id": f"vipps:{reference}", "authorized_amount_ore": amount,
-                    "merchant_serial_number": merchant_number(), "test_mode": True,
+                    "merchant_serial_number": merchant_number(), "test_mode": not live(),
                     "status": "authorizing", "created_at": datetime.now(timezone.utc).isoformat(),
                 }}, upsert=True)
             except DuplicateKeyError:
@@ -198,8 +220,8 @@ class VippsReservations:
             created = await self.client.request("POST", reference, operation=f"create-{reference}", payload={
                 "reference": reference, "amount": {"currency": "NOK", "value": amount},
                 "paymentMethod": {"type": "WALLET"}, "userFlow": "WEB_REDIRECT",
-                "returnUrl": f"{QA_ORIGIN}/api/payments/vipps/return?trip_id={reference}",
-                "paymentDescription": "SNAR QA – reservasjon for tur",
+                "returnUrl": f"{LIVE_ORIGIN if live() else QA_ORIGIN}/api/payments/vipps/return?trip_id={reference}",
+                "paymentDescription": "SNAR – reservasjon for tur" if live() else "SNAR QA – reservasjon for tur",
             })
             if created.get("reference") != reference:
                 raise retry_payment(reference)
@@ -238,7 +260,7 @@ class VippsReservations:
             try:
                 await self.dispatch(fresh)
             except Exception:
-                logging.warning("Vipps QA dispatch pending: %s", reference)
+                logging.warning("Vipps dispatch pending: %s", reference)
             fresh = await self.db.trips.find_one(query)
         if not fresh:
             raise HTTPException(404, "Tur ikke funnet.")
@@ -280,7 +302,7 @@ class VippsReservations:
                 raise HTTPException(409, "Vipps/MobilePay har ikke frigitt ubenyttet reservasjon.")
             await self.db.payment_transactions.update_one(self.record_query(trip), {"$set": {
                 "status": "completed", "payment_status": "paid", "amount": amount / 100,
-                "settlement_model": "vipps_qa", "updated_at": datetime.now(timezone.utc),
+                "settlement_model": "vipps_manual" if live() else "vipps_qa", "updated_at": datetime.now(timezone.utc),
             }})
             await self.db.trips.update_one({"trip_id": reference}, {"$set": {
                 "reservation_status": "captured", "price_review_required": False, "requires_manual_settlement": True,
@@ -314,7 +336,7 @@ class VippsReservations:
                 "reservation_status": "released", "payment_status": "not_due",
             }})
         except HTTPException:
-            logging.warning("Vipps QA release pending: %s", reference)
+            logging.warning("Vipps release pending: %s", reference)
 
 
 def valid_webhook(headers, path, body, secret, now):
@@ -355,7 +377,7 @@ def install_vipps(api, reservations):
             if len(body) > 32768:
                 raise HTTPException(413, "Meldingen er for stor.")
         path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-        if not valid_webhook(request.headers, path, body, os.environ[SECRETS[4]].strip(), datetime.now(timezone.utc)):
+        if not valid_webhook(request.headers, path, body, credential(4), datetime.now(timezone.utc)):
             raise HTTPException(401, "Ugyldig Vipps-signatur.")
         try:
             event = json.loads(body)
