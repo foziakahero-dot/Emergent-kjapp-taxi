@@ -1,0 +1,1174 @@
+.oslo-web * {
+  box-sizing: border-box;
+}
+.oslo-web {
+  scroll-behavior: smooth;
+}
+.oslo-web {
+  margin: 0;
+  background: #f4f6fa;
+  color: #001f3f;
+  font-family: Inter, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  --ink: #001f3f;
+  --quiet: #4a5a6e;
+  --line: #001f3f24;
+  --signal: #c00;
+  --bg: #f4f6fa;
+  --body: #fff;
+  --panel: #eef1f5;
+  --edge: clamp(32px, 6vw, 116px);
+  --red: #ff0000;
+}
+.oslo-web main,
+.oslo-web footer,
+.oslo-web header {
+  overflow: hidden;
+}
+.oslo-web a,
+.oslo-web button,
+.oslo-web input {
+  color: inherit;
+  font: inherit;
+}
+.oslo-web a {
+  text-decoration: none;
+}
+.oslo-web button {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  background: transparent;
+}
+.oslo-web a:hover,
+.oslo-web button:hover {
+  opacity: 0.84;
+}
+.oslo-web button:focus-visible,
+.oslo-web a:focus-visible,
+.oslo-web summary:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: 5px;
+}
+.oslo-web h1,
+.oslo-web h2,
+.oslo-web h3,
+.oslo-web p {
+  margin: 0;
+}
+.oslo-web p {
+  color: var(--quiet);
+  line-height: 1.52;
+  letter-spacing: -0.022em;
+}
+.oslo-web .svg {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+  vertical-align: middle;
+  stroke-width: 1.75;
+  stroke: currentColor;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.oslo-web .row,
+.oslo-web .brand,
+.oslo-web .btn,
+.oslo-web .text-link,
+.oslo-web .nav,
+.oslo-web .pill,
+.oslo-web .tag,
+.oslo-web .details,
+.oslo-web .navlinks,
+.oslo-web .cross,
+.oslo-web .bullets {
+  display: flex;
+  align-items: center;
+}
+.oslo-web .wrap {
+  max-width: 1900px;
+  width: 100%;
+  padding: 0 var(--edge);
+  margin: 0 auto;
+}
+.oslo-web header {
+  position: relative;
+  z-index: 3;
+  background: var(--body);
+  border-bottom: 1px solid var(--line);
+}
+.oslo-web .brand {
+  gap: 12px;
+  font-weight: 810;
+  letter-spacing: -0.053em;
+  font-size: 31px;
+  line-height: 1;
+  font-family: inherit;
+}
+.oslo-web .brand img {
+  width: 43px;
+  height: 43px;
+}
+.oslo-web .nav {
+  height: 83px;
+  justify-content: space-between;
+  gap: 28px;
+}
+.oslo-web .navlinks {
+  gap: clamp(22px, 2.5vw, 54px);
+  font-weight: 545;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+.oslo-web .btn,
+.oslo-web .text-link {
+  gap: 13px;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 620;
+  letter-spacing: -0.026em;
+  min-height: 56px;
+}
+.oslo-web .btn {
+  display: inline-flex;
+  white-space: nowrap;
+  padding: 0 24px;
+  border-radius: 99px;
+  background: var(--signal);
+  color: white;
+  box-shadow: 0 7px 25px #e1000017;
+  transition:
+    transform 0.28s ease,
+    opacity 0.2s;
+}
+.oslo-web .btn:hover {
+  transform: translateY(-2px);
+}
+.oslo-web .btn .svg,
+.oslo-web .text-link .svg {
+  transition: transform 0.2s;
+}
+.oslo-web .btn:hover .svg,
+.oslo-web .text-link:hover .svg {
+  transform: translateX(3px);
+}
+.oslo-web .nav .btn {
+  min-height: 45px;
+  font-size: 14px;
+  padding: 0 20px;
+  box-shadow: none;
+}
+.oslo-web .navlinks .current {
+  position: relative;
+}
+.oslo-web .navlinks .current:after {
+  content: "";
+  position: absolute;
+  left: 45%;
+  height: 5px;
+  width: 5px;
+  bottom: -11px;
+  border-radius: 50%;
+  background: var(--red);
+}
+.oslo-web .burger {
+  display: none;
+}
+.oslo-web .hero {
+  position: relative;
+  isolation: isolate;
+  max-width: 2200px;
+  margin: auto;
+  min-height: clamp(596px, 45.6vw, 890px);
+  display: grid;
+  align-items: center;
+  background: #eef2f9;
+}
+.oslo-web .scene {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+}
+.oslo-web .scene img {
+  position: absolute;
+  object-fit: cover;
+  right: 0;
+  bottom: 0;
+  object-position: right center;
+  width: 89%;
+  height: 100%;
+  mask-image: linear-gradient(90deg, transparent, #000 25%);
+}
+.oslo-web .scene:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #eff2f9 0%, #eff2f9f7 24%, #eff2f998 37%, transparent 48%);
+}
+.oslo-web .copy {
+  position: relative;
+  z-index: 1;
+  max-width: 46%;
+  padding: 54px 0 68px;
+}
+.oslo-web .tag {
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 660;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--quiet);
+}
+.oslo-web .flag {
+  display: inline-block;
+  position: relative;
+  width: 22px;
+  height: 16px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: #ef2b2d;
+  box-shadow: 0 0 0 1px #ffffff1a;
+}
+.oslo-web .flag:before,
+.oslo-web .flag:after {
+  position: absolute;
+  content: "";
+  inset: 0;
+  background:
+    linear-gradient(to right, transparent 6px, #fff 6px 10px, transparent 10px),
+    linear-gradient(transparent 6px, #fff 6px 10px, transparent 10px);
+}
+.oslo-web .flag:after {
+  background:
+    linear-gradient(to right, transparent 7px, #002868 7px 9px, transparent 9px),
+    linear-gradient(transparent 7px, #002868 7px 9px, transparent 9px);
+}
+.oslo-web h1 {
+  font-size: clamp(64px, 6.45vw, 124px);
+  font-weight: 705;
+  line-height: 0.99;
+  letter-spacing: -0.065em;
+  margin: 25px 0 23px -5px;
+}
+.oslo-web h1 em,
+.oslo-web h2 em,
+.oslo-web .tag b {
+  font-style: normal;
+  color: var(--red);
+}
+.oslo-web .lead {
+  font-size: clamp(19px, 1.43vw, 26px);
+  line-height: 1.42;
+  max-width: 20em;
+  font-weight: 430;
+  letter-spacing: -0.034em;
+}
+.oslo-web .actions {
+  gap: 26px;
+  margin-top: 31px;
+  flex-wrap: wrap;
+}
+.oslo-web .text-link {
+  display: inline-flex;
+  gap: 8px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.oslo-web .hero .actions .btn {
+  background: linear-gradient(135deg, #f00, #c00);
+}
+.oslo-web .hero .lead strong {
+  color: var(--red);
+  font-weight: 660;
+}
+.oslo-web .tag .dot {
+  width: 3px;
+  height: 3px;
+  display: inline-block;
+  border-radius: 50%;
+  background: #66768c;
+}
+.oslo-web .b-note {
+  font-size: 13px;
+  line-height: 1.5;
+  margin-top: 10px;
+  color: var(--quiet);
+}
+.oslo-web .b-note a,
+.oslo-web .intro p a,
+.oslo-web .faq p a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.oslo-web .signup {
+  max-width: 466px;
+  margin-top: 30px;
+}
+.oslo-web .email {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border: 1px solid #ffffff4a;
+  background: #09192bec;
+  padding: 5px 5px 5px 19px;
+  border-radius: 18px;
+  min-height: 68px;
+}
+.oslo-web .email input {
+  min-width: 0;
+  flex: 1;
+  font-size: 16px;
+  outline: none;
+  background: none;
+  border: none;
+  color: var(--ink);
+}
+.oslo-web .email:focus-within {
+  border-color: white;
+}
+.oslo-web .email input::placeholder {
+  color: #c8d1df;
+}
+.oslo-web .email .btn {
+  min-height: 54px;
+  border-radius: 13px;
+  padding: 0 19px;
+}
+.oslo-web .email > .svg {
+  color: #d1dce8;
+  width: 21px;
+}
+.oslo-web .hint {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: #b6c5d5;
+  font-size: 13px;
+  margin: 14px 0 0;
+}
+.oslo-web .hint .svg {
+  height: 15px;
+  width: 15px;
+}
+.oslo-web .caption {
+  position: absolute;
+  bottom: 22px;
+  right: 4%;
+  font-size: 11px;
+  font-weight: 520;
+  letter-spacing: 0.028em;
+  color: #fff;
+  background: #031a31a6;
+  padding: 7px 13px;
+  border-radius: 32px;
+}
+.oslo-web #how,
+.oslo-web #slik-fungerer-det {
+  background: var(--body);
+  border-block: 1px solid var(--line);
+}
+.oslo-web .steps {
+  padding-top: 44px;
+  padding-bottom: 48px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+}
+.oslo-web .step {
+  display: flex;
+  gap: 19px;
+  align-items: flex-start;
+  padding: 0 2.5vw;
+  border-left: 1px solid var(--line);
+}
+.oslo-web .step:first-child {
+  padding-left: 0;
+  border: 0;
+}
+.oslo-web .step:last-child {
+  padding-right: 0;
+}
+.oslo-web .ico {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 18px;
+  background: var(--bg);
+  flex: none;
+  color: var(--ink);
+}
+.oslo-web .ico .svg {
+  width: 28px;
+  height: 28px;
+  stroke-width: 1.6;
+}
+.oslo-web .step h2 {
+  margin: 0;
+  font-size: clamp(18px, 1.44vw, 27px);
+  letter-spacing: -0.042em;
+  font-weight: 670;
+  line-height: 1.27;
+  margin: 1px 0 6px;
+}
+.oslo-web .step p {
+  font-size: clamp(14px, 1.074vw, 18px);
+  max-width: 23em;
+}
+.oslo-web .section {
+  padding-block: clamp(60px, 7vw, 120px);
+}
+.oslo-web .show {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6%;
+  align-items: center;
+}
+.oslo-web h2 {
+  font-size: clamp(42px, 4.2vw, 78px);
+  line-height: 1.05;
+  letter-spacing: -0.067em;
+  font-weight: 680;
+  margin: 20px 0 23px;
+}
+.oslo-web .intro p {
+  max-width: 460px;
+  font-size: 18px;
+}
+.oslo-web .demo {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-top: 25px;
+  flex-wrap: wrap;
+}
+.oslo-web .demo button {
+  min-height: 47px;
+  padding-inline: 21px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  font-size: 15px;
+  font-weight: 570;
+}
+.oslo-web .demo button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--body);
+}
+.oslo-web .phone {
+  width: min(71%, 306px);
+  margin: auto;
+  position: relative;
+  line-height: 0;
+  background: #08080a;
+  box-shadow:
+    0 0 0 4px #12151c,
+    0 0 0 6px #858990,
+    0 0 0 9px #13161b,
+    0 22px 60px 2px #0003;
+  border-radius: 34px;
+  overflow: hidden;
+}
+.oslo-web .phone img {
+  width: 100%;
+  height: auto;
+}
+.oslo-web .plate {
+  padding-block: 22px;
+  position: relative;
+}
+.oslo-web .plate:after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 16% 0;
+  border-radius: 40px;
+  transform: skewY(-8deg);
+  background: var(--line);
+}
+.oslo-web small.info {
+  color: var(--quiet);
+  font-size: 12px;
+  margin-top: 17px;
+  display: block;
+}
+.oslo-web .band {
+  background: var(--body);
+  border-block: 1px solid var(--line);
+}
+.oslo-web .band .wrap {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7%;
+}
+.oslo-web .band p {
+  max-width: 490px;
+  font-size: 17px;
+}
+.oslo-web .band h2 {
+  font-size: clamp(35px, 3.5vw, 62px);
+}
+.oslo-web .band .text-link,
+.oslo-web .end .text-link {
+  margin-top: 13px;
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+.oslo-web .faq {
+  max-width: 940px;
+  margin: auto;
+}
+.oslo-web .faq details {
+  padding: 23px 0;
+  border-bottom: 1px solid var(--line);
+}
+.oslo-web .faq summary {
+  cursor: pointer;
+  font-size: 20px;
+  letter-spacing: -0.035em;
+  font-weight: 560;
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  list-style: none;
+}
+.oslo-web .faq summary:after {
+  content: "+";
+  color: var(--signal);
+}
+.oslo-web .faq details[open] summary:after {
+  content: "−";
+}
+.oslo-web .faq p {
+  margin: 14px 32px 0 0;
+  max-width: 650px;
+}
+.oslo-web .end {
+  text-align: center;
+  padding: 70px 0 76px;
+  background: var(--ink);
+  color: var(--body);
+}
+.oslo-web .end h2 {
+  margin-top: 0;
+}
+.oslo-web .end .btn {
+  margin-top: 10px;
+  background: var(--red);
+  color: white;
+}
+.oslo-web footer {
+  background: var(--body);
+}
+.oslo-web .foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-block: 43px;
+  gap: 24px;
+}
+.oslo-web .foot .brand {
+  font-size: 24px;
+}
+.oslo-web .foot .brand img {
+  width: 36px;
+  height: 36px;
+}
+.oslo-web .footlinks {
+  display: flex;
+  gap: 14px 26px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.oslo-web .cross {
+  padding-block: 24px 36px;
+  gap: 15px;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.oslo-web .cross a {
+  font-weight: 650;
+  color: var(--ink);
+}
+
+@media (min-width: 1550px) {
+  .oslo-web .copy {
+    max-width: 47%;
+  }
+  .oslo-web .scene img {
+    width: 91%;
+  }
+  .oslo-web .signup {
+    max-width: 515px;
+  }
+}
+@media (max-width: 1200px) and (min-width: 901px) {
+  .oslo-web {
+    --edge: 4vw;
+  }
+  .oslo-web .hero {
+    min-height: 52vw;
+  }
+  .oslo-web .copy {
+    max-width: 49%;
+    padding: 54px 0 60px;
+  }
+  .oslo-web.main .scene img {
+    height: 89%;
+    width: 85%;
+    object-position: 85% center;
+    mask-image: linear-gradient(transparent, #000 12%);
+  }
+  .oslo-web.main .scene:after {
+    background: linear-gradient(90deg, #eff2f9 18%, #eff2f9fa 30%, #eff2f977 46%, transparent 54%);
+  }
+  .oslo-web h1 {
+    font-size: 6.8vw;
+  }
+  .oslo-web .navlinks {
+    font-size: 14px;
+    gap: 17px;
+  }
+  .oslo-web .actions {
+    gap: 12px;
+  }
+  .oslo-web .copy .btn {
+    padding-inline: 18px;
+    font-size: 15px;
+  }
+  .oslo-web .step {
+    gap: 12px;
+  }
+  .oslo-web .ico {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+  }
+}
+@media (max-width: 900px) {
+  .oslo-web {
+    --edge: clamp(20px, 5.5vw, 44px);
+  }
+  .oslo-web .nav {
+    height: 70px;
+    gap: 16px;
+  }
+  .oslo-web .brand {
+    font-size: 25px;
+    gap: 9px;
+  }
+  .oslo-web .brand img {
+    width: 35px;
+    height: 35px;
+  }
+  .oslo-web .nav .btn {
+    margin-left: auto;
+    min-height: 41px;
+    font-size: 14px;
+    padding: 0 17px;
+  }
+  .oslo-web .burger {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 44px;
+  }
+  .oslo-web .burger .svg {
+    width: 25px;
+    height: 25px;
+  }
+  .oslo-web .navlinks {
+    display: none;
+  }
+  .oslo-web .navlinks.open {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: var(--body);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 15px var(--edge);
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 20px 30px #0002;
+  }
+  .oslo-web .navlinks.open a {
+    min-height: 49px;
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+  }
+  .oslo-web header {
+    overflow: visible;
+  }
+  .oslo-web .navlinks .current:after {
+    display: none;
+  }
+  .oslo-web .hero {
+    display: block;
+    min-height: 0;
+    padding: 0 0 min(59vw, 430px);
+    background: #eef2f9;
+  }
+  .oslo-web .copy {
+    max-width: 100%;
+    padding: 42px 0 0;
+  }
+  .oslo-web .tag {
+    font-size: 11px;
+    letter-spacing: 0.095em;
+  }
+  .oslo-web .flag {
+    transform: scale(0.88);
+    transform-origin: left center;
+  }
+  .oslo-web h1 {
+    font-size: clamp(55px, 12.4vw, 84px);
+    line-height: 0.99;
+    margin: 20px 0 18px -3px;
+  }
+  .oslo-web .lead {
+    font-size: 18px;
+    max-width: 425px;
+    line-height: 1.4;
+  }
+  .oslo-web .signup {
+    margin-top: 22px;
+  }
+  .oslo-web .actions {
+    gap: 20px;
+    margin-top: 24px;
+  }
+  .oslo-web .actions .btn {
+    min-height: 52px;
+    font-size: 15px;
+  }
+  .oslo-web .scene {
+    height: min(70vw, 500px);
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: -1;
+  }
+  .oslo-web .scene img,
+  .oslo-web.main .scene img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    mask-image: none;
+    object-position: right center;
+  }
+  .oslo-web .scene:after,
+  .oslo-web.main .scene:after {
+    background: linear-gradient(#eef2f9 0%, #eef2f9aa 12%, transparent 33%);
+  }
+  .oslo-web .caption {
+    right: 14px;
+    bottom: 10px;
+    font-size: 10px;
+  }
+  .oslo-web .steps {
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding-block: 10px;
+  }
+  .oslo-web .step,
+  .oslo-web .step:first-child {
+    padding: 23px 0;
+    gap: 18px;
+    border: none;
+  }
+  .oslo-web .step + .step {
+    border-top: 1px solid var(--line);
+  }
+  .oslo-web .step h2 {
+    font-size: 20px;
+  }
+  .oslo-web .step p {
+    max-width: 100%;
+    font-size: 15px;
+  }
+  .oslo-web .ico {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+  }
+  .oslo-web .band .wrap,
+  .oslo-web .show {
+    grid-template-columns: 1fr;
+    gap: 52px;
+  }
+  .oslo-web .show > .intro {
+    order: -1;
+  }
+  .oslo-web .intro p {
+    max-width: 100%;
+  }
+  .oslo-web .phone {
+    width: min(77%, 275px);
+  }
+  .oslo-web .section {
+    padding-block: 57px;
+  }
+  .oslo-web .cross {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .oslo-web .foot {
+    padding-block: 32px;
+  }
+  .oslo-web .footlinks {
+    line-height: 1.75;
+  }
+  .oslo-web .end {
+    padding: 52px 0;
+  }
+  .oslo-web .hint {
+    margin-top: 11px;
+  }
+}
+@media (max-width: 540px) {
+  .oslo-web .nav {
+    height: 66px;
+    gap: 9px;
+  }
+  .oslo-web .nav .btn .svg {
+    display: none;
+  }
+  .oslo-web .nav .btn {
+    font-size: 13px;
+    min-height: 40px;
+    padding: 0 15px;
+  }
+  .oslo-web .brand {
+    font-size: 23px;
+  }
+  .oslo-web .copy {
+    padding-top: 32px;
+  }
+  .oslo-web h1 {
+    font-size: clamp(49px, 13.64vw, 69px);
+    letter-spacing: -0.06em;
+    margin-top: 16px;
+  }
+  .oslo-web.main h1 {
+    font-size: clamp(52px, 14.7vw, 76px);
+  }
+  .oslo-web .actions {
+    gap: 12px;
+    justify-content: space-between;
+  }
+  .oslo-web .actions .btn {
+    padding: 0 18px;
+    gap: 9px;
+  }
+  .oslo-web .text-link {
+    font-size: 14px;
+    gap: 4px;
+    min-height: 46px;
+  }
+  .oslo-web .email {
+    min-height: 60px;
+    border-radius: 17px;
+    padding-left: 14px;
+    gap: 8px;
+  }
+  .oslo-web .email .btn {
+    padding: 0 14px;
+    gap: 6px;
+    min-height: 48px;
+    font-size: 15px;
+  }
+  .oslo-web .email > .svg {
+    width: 18px;
+  }
+  .oslo-web .hint {
+    font-size: 12px;
+  }
+  .oslo-web .lead {
+    font-size: 17px;
+    letter-spacing: -0.022em;
+  }
+  .oslo-web .scene {
+    height: 73vw;
+  }
+  .oslo-web.main .scene img {
+    object-position: 95% center;
+  }
+  .oslo-web .tag {
+    gap: 6px;
+  }
+  .oslo-web .demo {
+    gap: 8px;
+  }
+  .oslo-web .demo button {
+    font-size: 14px;
+    padding-inline: 17px;
+  }
+  .oslo-web .step h2 {
+    font-size: 18px;
+  }
+  .oslo-web .step p {
+    font-size: 14px;
+  }
+  .oslo-web .step {
+    align-items: center;
+    gap: 14px;
+  }
+}
+@media (max-width: 375px) {
+  .oslo-web .nav .btn {
+    padding: 0 11px;
+    font-size: 12px;
+  }
+  .oslo-web .brand img {
+    width: 30px;
+    height: 30px;
+  }
+  .oslo-web .brand {
+    font-size: 21px;
+  }
+  .oslo-web .actions {
+    gap: 8px;
+  }
+  .oslo-web .actions .btn {
+    padding-inline: 15px;
+    font-size: 14px;
+  }
+  .oslo-web .actions .text-link {
+    font-size: 13px;
+  }
+  .oslo-web .email > .svg {
+    display: none;
+  }
+  .oslo-web .email .btn {
+    padding: 0 11px;
+  }
+  .oslo-web {
+    --edge: 17px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .oslo-web {
+    scroll-behavior: auto;
+  }
+  .oslo-web * {
+    transition: none !important;
+  }
+}
+@media (min-width: 901px) {
+  .oslo-web.main .hero {
+    background: linear-gradient(98deg, #eff2f9 0%, #eff2f9 27%, #d5e4f7 63%, #a7cff0 100%);
+  }
+  .oslo-web.main .scene img {
+    width: 88%;
+    height: auto;
+    right: 0;
+    bottom: 0;
+    object-fit: contain;
+    mask-image: linear-gradient(transparent 0%, #000 14%);
+  }
+  .oslo-web.main .scene:after {
+    background: linear-gradient(90deg, #eff2f9 20%, #eff2f9fa 28%, #eff2f9cc 36%, transparent 46%);
+  }
+  .oslo-web.main .lead {
+    max-width: 19em;
+  }
+  .oslo-web .copy {
+    padding-top: 62px;
+  }
+}
+@media (min-width: 901px) and (max-width: 1200px) {
+  .oslo-web.main .copy {
+    padding: 56px 0 80px;
+  }
+  .oslo-web.main .lead {
+    max-width: min(20em, 38vw);
+    font-size: 18px;
+  }
+  .oslo-web.main .actions .text-link {
+    font-size: 14px;
+  }
+}
+@media (max-width: 900px) {
+  .oslo-web.main .scene {
+    height: min(63vw, 445px);
+  }
+  .oslo-web.main .hero {
+    padding-bottom: min(58vw, 418px);
+  }
+  .oslo-web.main .scene img {
+    object-position: 99% center;
+  }
+  .oslo-web.main .scene:after {
+    background: linear-gradient(#eef2f9 0%, #eef2f977 16%, transparent 31%);
+  }
+}
+@media (max-width: 540px) {
+  .oslo-web .hint {
+    font-size: 12px;
+  }
+  .oslo-web.main .actions {
+    gap: 11px;
+  }
+  .oslo-web.main .actions .btn {
+    min-height: 51px;
+  }
+}
+.oslo-web .studio {
+  position: absolute;
+  top: 30.356%;
+  left: 5.051%;
+  width: 89.898%;
+  aspect-ratio: 1536 / 1140;
+  overflow: hidden;
+  border-radius: 6.1% / 8.2%;
+  line-height: 1;
+  font-family: inherit;
+  isolation: isolate;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.oslo-web .studio[hidden] {
+  display: none;
+}
+.oslo-web .studio video {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  background: #08080a;
+}
+.oslo-web .studio .tools {
+  position: absolute;
+  top: 0;
+  right: 1%;
+  width: 44%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  color: white;
+}
+.oslo-web .tools button {
+  color: white;
+  background: #08080ad9;
+  border-radius: 99px;
+  height: 26px;
+  min-width: 25%;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 0;
+}
+.oslo-web .tools button[data-spin] {
+  font-size: 10px;
+  width: 48%;
+  font-weight: 600;
+  border: 1px solid #ffffff44;
+}
+.oslo-web .tools button:focus-visible {
+  outline-offset: 0;
+}
+.oslo-web .studio:active {
+  cursor: grabbing;
+}
+.oslo-web .show {
+  isolation: isolate;
+}
+.oslo-web .plate:after {
+  background: linear-gradient(135deg, #dee7f6, #fafbfc);
+  border: 1px solid var(--line);
+}
+@media (min-width: 1201px) {
+  .oslo-web .hero .row.actions {
+    gap: 24px;
+  }
+}
+@media (min-width: 901px) and (max-width: 1020px) {
+  .oslo-web.main .actions {
+    gap: 8px;
+  }
+  .oslo-web.main .hero .actions .btn {
+    font-size: 14px;
+    padding-inline: 15px;
+  }
+  .oslo-web.main .hero .actions .text-link {
+    font-size: 13px;
+  }
+  .oslo-web.main .navlinks {
+    gap: 15px;
+    font-size: 13px;
+  }
+}
+
+.oslo-web [hidden] {
+  display: none !important;
+}
+.oslo-web .cta,
+.oslo-web .studio .tools button {
+  cursor: pointer;
+}
+.oslo-web .studio video {
+  opacity: 0;
+}
+.oslo-web .studio.loaded video {
+  opacity: 1;
+}
+.oslo-web .studio:not(.loaded) .tools {
+  visibility: hidden;
+}
+.oslo-web .phone img {
+  aspect-ratio: 396 / 858;
+  object-fit: cover;
+}
+.oslo-web .tools button {
+  height: 32px;
+  min-width: 26%;
+}
+.oslo-web .demo button {
+  font-size: 15px;
+}
+.oslo-web .beta-more {
+  margin-left: 24px;
+  min-height: 44px;
+}
+@media (max-width: 540px) {
+  .oslo-web .beta-more {
+    margin: 14px auto 0;
+    display: flex;
+  }
+}
+
+.oslo-web .band .actions {
+  margin-top: 0;
+}
+.oslo-web .btn:focus-visible,
+.oslo-web .text-link:focus-visible {
+  outline-offset: 4px;
+}
+.oslo-web h1,
+.oslo-web h2 {
+  color: inherit;
+}
+.oslo-web .navlinks a {
+  white-space: nowrap;
+}
+.oslo-web .btn {
+  line-height: 1.25;
+}
+.oslo-web .hero .scene img {
+  max-width: none;
+}
