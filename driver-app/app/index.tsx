@@ -1,6 +1,7 @@
+import { VehicleStudio } from '@/src/components/VehicleStudio';
 import { Text } from '@/src/components/Typography';
 import React, { useEffect } from 'react';
-import { View } from 'react-native';
+import { View, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/src/context/AuthContext';
@@ -27,7 +28,7 @@ export default function Index() {
 
   if (user === undefined || (user?.role === 'driver' && user?.approved === true)) {
     return (
-      <View style={[s.splash, { backgroundColor: '#08131F' }]}>
+      <View style={[s.splash, { backgroundColor: '#08080A' }]}>
         <SplashBackground inverse />
         <SplashBrand inverse label="Driver" />
       </View>
@@ -80,12 +81,15 @@ export default function Index() {
   }
 
   return (
-    <View style={[s.splash, { backgroundColor: '#08131F', alignItems: 'center' }]} testID="driver-onboarding">
+    <View style={[s.splash, { backgroundColor: '#08080A', alignItems: 'center' }]} testID="driver-onboarding">
       <SplashBackground inverse />
-      <SplashBrand inverse label="Driver" />
-      <View style={{ position: 'absolute', bottom: Math.max(40, insets.bottom + 6), left: 24, right: 24, alignItems: 'center' }}>
+      <ScrollView style={{width:'100%'}} contentContainerStyle={{flexGrow:1,alignItems:'center',justifyContent:'center',paddingTop:insets.top+20,paddingBottom:Math.max(30,insets.bottom+8),gap:24}}>
+        <View style={{flexGrow:1, justifyContent:'center', alignItems:'center', width:'100%', gap:14}}>
+          <SplashBrand inverse label="Driver" />
+          <VehicleStudio compact kind="premium" title="Premium" />
+        </View>
         <SplashAction label="Start vakt" onPress={() => router.push('/driver-login')} testID="driver-onboarding-login" />
-      </View>
+      </ScrollView>
     </View>
   );
 }

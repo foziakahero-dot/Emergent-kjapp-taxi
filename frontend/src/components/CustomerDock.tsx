@@ -52,7 +52,7 @@ function CustomerTab({ item, selected, onPress, onLongPress }: {
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, {
       borderRadius: 22, backgroundColor: colors.cardSubtle, opacity: progress,
     }]} />
-    <V10Icon name={item.icon} size={23} color={selected ? colors.accent : colors.textSecondary} />
+    <View pointerEvents="none"><V10Icon name={item.icon} size={23} color={selected ? colors.accent : colors.textSecondary} /></View>
     <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={{ fontSize: 12, lineHeight: 16,
       fontFamily: selected ? font.semibold : font.medium, color: selected ? colors.accent : colors.textSecondary }}>{item.label}</Text>
     <Animated.View testID={selected ? `dock-active-${item.id}` : undefined} pointerEvents="none"

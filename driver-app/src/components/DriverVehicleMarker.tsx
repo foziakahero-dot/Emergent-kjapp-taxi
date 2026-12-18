@@ -19,6 +19,7 @@ export function DriverVehicleMarker({ heading, speed, point }: {
       { width: SIZE, height: SIZE, transform: [{ rotate: `${heading}deg` }] },
       point && { position: 'absolute', left: point.x - SIZE / 2, top: point.y - SIZE / 2 },
     ]}>
+      <View style={{position:'absolute',inset:2,borderRadius:26,backgroundColor:'rgba(29,103,224,.21)',borderWidth:1,borderColor:'rgba(137,188,255,.7)'}}/>
       <Image
         source={moving ? driving : parked}
         style={{ width: SIZE, height: SIZE }}

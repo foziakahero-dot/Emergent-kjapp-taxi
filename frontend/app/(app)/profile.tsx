@@ -1,3 +1,4 @@
+import { BrandLines } from '@/src/components/BrandLines';
 import { useTranslation } from '@/src/lib/customerLanguage';
 import React from 'react';
 import { colors, useColorTheme } from '@/src/theme';
@@ -26,7 +27,8 @@ export default function Profile() {
   const primary = !methods.isError && confirmedPaymentMethod(Array.isArray(cards) ? cards : []);
   const initials = (user?.fullName || user?.email || 'S').split(' ').map(part => part[0]).join('').slice(0, 2);
   return <V10Screen dock testID="customer-profile-screen"><V10Entrance>
-    <View style={{ flexDirection: 'row', padding: 16, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.line, borderRadius: 24, gap: 16, alignItems: 'center', marginTop: 16, marginBottom: 8 }} testID="profile-card">
+    <View style={{ flexDirection: 'row', padding: 18, overflow:'hidden', backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.line, borderRadius: 24, gap: 16, alignItems: 'center', marginTop: 16, marginBottom: 8 }} testID="profile-card">
+      <BrandLines/>
       <CustomerPhoto initials={initials} size={72} shape="v10" showLabel={false} />
       <View style={{ flex: 1 }}><Text style={v10.title}>{user?.fullName || 'SNAR-bruker'}</Text><Text style={v10.secondary}>{[user?.phone, user?.email].filter(Boolean).join(' · ')}</Text></View>
     </View>

@@ -52,7 +52,7 @@ const lightColors = {
   mapRoad: sourceLight.map.road,
   mapRoadMajor: sourceLight.map.major,
   mapBuilding: sourceLight.map.building,
-  driverBg: '#F7F5F1',
+  driverBg: sourceLight.bg,
   driverCard: '#FFFFFF',
 };
 
@@ -65,7 +65,7 @@ const darkColors: ThemeColors = {
   positiveSoft: sourceDark.positiveSoft, onlineSoft: 'rgba(60,207,154,.12)', warning: sourceDark.warning, warningSoft: sourceDark.warningSoft,
   danger: sourceDark.critical, dangerSoft: sourceDark.criticalSoft, glass: sourceDark.glass, glassLine: sourceDark.glassLine,
   elevation1: sourceDarkShadows.elev1, elevation2: sourceDarkShadows.elev2, elevation3: sourceDarkShadows.elev3,
-  driverBg: '#08131F', driverCard: '#0E1C2D', route: sourceDark.map.route, mapCanvas: sourceDark.map.land, mapWater: sourceDark.map.water, mapRoad: sourceDark.map.road, mapRoadMajor: sourceDark.map.major, mapBuilding: sourceDark.map.building,
+  driverBg: sourceDark.bg, driverCard: sourceDark.surface, route: sourceDark.map.route, mapCanvas: sourceDark.map.land, mapWater: sourceDark.map.water, mapRoad: sourceDark.map.road, mapRoadMajor: sourceDark.map.major, mapBuilding: sourceDark.map.building,
 };
 export type ColorThemeMode = 'light' | 'dark' | 'system';
 export const COLOR_THEME_KEY = 'snar_driver_color_theme_v1';

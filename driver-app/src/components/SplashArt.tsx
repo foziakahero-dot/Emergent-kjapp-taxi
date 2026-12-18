@@ -10,7 +10,7 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 export function SplashBackground({ inverse = false }: { inverse?: boolean }) {
   useColorTheme();
-  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: inverse ? '#08131F' : colors.bg }]} />;
+  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: inverse ? '#08080A' : colors.bg }]} />;
 }
 
 /** One light traces the original chevrons; it never represents loading progress. */
@@ -50,7 +50,7 @@ export function SplashBrand({ inverse = false, label }: { inverse?: boolean; lab
     </Animated.View>
     <Animated.View style={{ alignItems: 'center', opacity: wordmark, transform: [{ translateY: wordmark.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}>
       <Text style={{ fontFamily: font.semibold, fontSize: 22, lineHeight: 28, letterSpacing: 3.96, color }} testID="ob-brand">SNAR</Text>
-      {label ? <Text style={{ marginTop: 4, fontFamily: font.medium, fontSize: 12, lineHeight: 16, letterSpacing: 1.68, textTransform: 'uppercase', color: inverse ? '#6D7E93' : colors.textMuted }}>{label}</Text> : null}
+      {label ? <Text style={{ marginTop: 4, fontFamily: font.medium, fontSize: 12, lineHeight: 16, letterSpacing: 1.68, textTransform: 'uppercase', color: inverse ? '#B1BCCC' : colors.textMuted }}>{label}</Text> : null}
     </Animated.View>
   </View>;
 }
@@ -65,7 +65,7 @@ export function SplashAction({ label, onPress, testID }: { label: string; onPres
 
 /** The native launch mark hands off to the original animated V10 splash. */
 export function LaunchSplash({ onLayout }: { onLayout?: () => void }) {
-  return <View onLayout={onLayout} testID="v10-launch-splash" style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#08131F' }}>
+  return <View onLayout={onLayout} testID="v10-launch-splash" style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#08080A' }}>
     <SplashBackground inverse />
     <SplashBrand inverse label="Driver" />
   </View>;

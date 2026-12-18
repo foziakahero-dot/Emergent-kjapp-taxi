@@ -8,8 +8,7 @@ import { useAuth } from '@/src/context/AuthContext';
 import { colors, font, makeStyles, useColorTheme } from '@/src/theme';
 import { Button } from '@/src/components/ui';
 import { SplashBackground, SplashBrand } from '@/src/components/SplashArt';
-import { SnarWordmark } from '@/src/components/SnarWordmark';
-import { VehicleStudio } from '@/src/components/VehicleStudio';
+import { StudioHeader } from '@/src/components/VehicleStudio';
 import { V10Icon } from '@/src/components/V10Icon';
 
 const isCustomerRole = (role?: string) => !role || role === 'user' || role === 'customer';
@@ -59,11 +58,8 @@ export default function Index() {
   }
 
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={[s.onboarding, { paddingTop: Math.max(32, insets.top + 14), paddingBottom: Math.max(40, insets.bottom + 6) }]} testID="onboarding">
-      <View style={{ alignItems: 'center', gap: 14 }}>
-        <SnarWordmark />
-        <VehicleStudio compact kind="ai-first" title="SNAR" />
-      </View>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={[s.onboarding, { paddingBottom: Math.max(40, insets.bottom + 6) }]} testID="onboarding">
+      <StudioHeader top={insets.top} kind="ai-first" />
       <V10Entrance><Text style={s.onboardingTitle}>En snar vei hjem.</Text></V10Entrance>
       <View style={s.benefits}>
         <V10Entrance><Benefit icon="car" title="Se ledige biler" detail="Velg hentested for å se biler i nærheten." /></V10Entrance>

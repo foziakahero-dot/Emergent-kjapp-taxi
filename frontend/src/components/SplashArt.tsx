@@ -50,7 +50,7 @@ export function SplashBrand({ inverse = false, label }: { inverse?: boolean; lab
     </Animated.View>
     <Animated.View style={{ alignItems: 'center', opacity: wordmark }}>
       <Text style={{ fontFamily: font.semibold, fontSize: 22, lineHeight: 27, letterSpacing: 3.96, color }} testID="ob-brand">SNAR</Text>
-      {label ? <Text style={{ marginTop: 4, fontFamily: font.medium, fontSize: 12, lineHeight: 16, letterSpacing: 1.68, textTransform: 'uppercase', color: inverse ? '#6D7E93' : colors.textMuted }}>{label}</Text> : null}
+      {label ? <Text style={{ marginTop: 4, fontFamily: font.medium, fontSize: 12, lineHeight: 16, letterSpacing: 1.68, textTransform: 'uppercase', color: inverse ? '#B1BCCC' : colors.textMuted }}>{label}</Text> : null}
     </Animated.View>
   </View>;
 }

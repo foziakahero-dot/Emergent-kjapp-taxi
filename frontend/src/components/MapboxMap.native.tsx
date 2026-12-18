@@ -2,7 +2,7 @@ import { mapContentInsets, mapFocusPoints, MapContentInsets, MapFocusMode } from
 import { CarEtaBadge, carEtaLabel } from './CarEtaBadge';
 import { DriverMarkerPopup } from './DriverMarkerPopup';
 import { MapCarData, distanceKm } from '@/src/lib/liveCars';
-import { MapCar, PositionDot } from '@/src/components/MapMarkers';
+import { MapCar } from '@/src/components/MapMarkers';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleProp, View, ViewStyle } from 'react-native';
 import Mapbox, {
@@ -13,7 +13,7 @@ import Mapbox, {
   ShapeSource,
   StyleImport,
 } from '@rnmapbox/maps';
-import Svg, { Circle, Ellipse, Rect } from 'react-native-svg';
+import { PointMarker } from './PointMarker';
 import { Text } from './Typography';
 import { colors, font, useColorTheme } from '@/src/theme';
 import { Icon } from './Icon';
@@ -58,26 +58,6 @@ function MarkerCar({ car, selected = false, onPress }: { car: Car; selected?: bo
       <CarEtaBadge car={car} /><MapCar heading={smooth.heading} selected={selected} vehicleType={car.type} bodyType={car.body_type} />
     </Pressable>
   </MarkerView>;
-}
-
-function PointMarker({ kind }: { kind: 'pickup' | 'dropoff' | 'user' }) {
-  useColorTheme();
-  if (kind === 'dropoff') {
-    return (
-      <Svg width={32} height={32} viewBox="0 0 32 32">
-        <Ellipse cx={16} cy={19} rx={10} ry={3.5} fill="#000" opacity={.16} /><Rect x={5.5} y={5.5} width={21} height={21} rx={6.5} fill={colors.surfaceInverse} />
-        <Rect x={12.4} y={12.4} width={7.2} height={7.2} rx={1.6} fill={colors.surface} />
-      </Svg>
-    );
-  }
-  if (kind === 'user') return <PositionDot />;
-  return (
-    <Svg width={32} height={32} viewBox="0 0 32 32">
-      <Ellipse cx={16} cy={19} rx={10} ry={3.5} fill="#000" opacity={.16} /><Circle cx={16} cy={16} r={11} fill={colors.surface} stroke={colors.surfaceInverse} strokeWidth={1.2} strokeOpacity={.15} />
-      <Circle cx={16} cy={16} r={6.4} fill={colors.accent} />
-      <Circle cx={16} cy={16} r={2.4} fill="#fff" />
-    </Svg>
-  );
 }
 
 export function MapboxInteractiveMap({
@@ -127,7 +107,7 @@ export function MapboxInteractiveMap({
         centerCoordinate: [OSLO.lng, OSLO.lat],
         zoomLevel: activeCar ? 16.5 : 15.8,
         padding: cameraPadding,
-        pitch: activeCar ? 40 : 25,
+        pitch: activeCar ? 40 : 35,
         animationDuration: duration,
         animationMode: 'easeTo',
       });
@@ -138,7 +118,7 @@ export function MapboxInteractiveMap({
         centerCoordinate: [focus[0].lng, focus[0].lat],
         zoomLevel: activeCar ? 16.5 : 15.8,
         padding: cameraPadding,
-        pitch: activeCar ? 40 : 25,
+        pitch: activeCar ? 40 : 35,
         animationDuration: duration,
         animationMode: 'easeTo',
       });
@@ -238,7 +218,7 @@ export function MapboxInteractiveMap({
           defaultSettings={{
             centerCoordinate: [user?.lng ?? OSLO.lng, user?.lat ?? OSLO.lat],
             zoomLevel: user ? 15.8 : 13.4,
-            pitch: user ? 25 : 0,
+            pitch: user ? 35 : 0,
           }}
           minZoomLevel={3}
           maxZoomLevel={20}
@@ -268,19 +248,25 @@ export function MapboxInteractiveMap({
               id="kjapp-route-glow"
               slot="top"
               style={{
-                lineColor: colors.surface,
-                lineWidth: 7,
-                lineOpacity: 0.9,
+                lineColor: colors.route,
+                lineWidth: 15,
+                lineBlur: 5,
+                lineOpacity: 0.38,
                 lineCap: 'round',
                 lineJoin: 'round',
               }}
+            />
+            <LineLayer
+              id="snar-route-casing"
+              slot="top"
+              style={{ lineColor: colors.bg, lineWidth: 9, lineOpacity: .92, lineCap: 'round', lineJoin: 'round' }}
             />
             <LineLayer
               id="kjapp-route-line"
               slot="top"
               style={{
                 lineColor: colors.route,
-                lineWidth: 4,
+                lineWidth: 5,
                 lineOpacity: 1,
                 lineCap: 'round',
                 lineJoin: 'round',

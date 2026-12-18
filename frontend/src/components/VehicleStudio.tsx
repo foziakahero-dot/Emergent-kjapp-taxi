@@ -2,22 +2,22 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppState, PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { LinearGradient } from 'expo-linear-gradient';
 import { colors, font, useColorTheme } from '@/src/theme';
 import { useReducedMotion } from './Motion';
 import { Text } from './Typography';
-import { V10CategoryImage } from './V10CategoryImage';
-import { studioCell, studioFrame, type StudioKind } from '@/src/lib/studioFrames';
+import { BrandBadge } from './BrandBadge';
+import { studioFrame, STUDIO_FPS, STUDIO_FRAMES, type StudioKind } from '@/src/lib/studioFrames';
 
-const art: Record<StudioKind, number> = {
-  'ai-first': require('../../assets/vehicles/showroom/snar.webp'),
-  premium: require('../../assets/vehicles/showroom/premium.webp'),
-  suv: require('../../assets/vehicles/showroom/suv.webp'),
-  trygg: require('../../assets/vehicles/showroom/xl.webp'),
+const films = {
+  'ai-first': [require('../../assets/vehicles/showroom/snar.webp'), require('../../assets/vehicles/showroom/snar.mp4')],
+  premium: [require('../../assets/vehicles/showroom/premium.webp'), require('../../assets/vehicles/showroom/premium.mp4')],
+  suv: [require('../../assets/vehicles/showroom/suv.webp'), require('../../assets/vehicles/showroom/suv.mp4')],
+  trygg: [require('../../assets/vehicles/showroom/xl.webp'), require('../../assets/vehicles/showroom/xl.mp4')],
 };
-
 type Props = { kind: StudioKind; title: string; compact?: boolean };
 
-// Unmount the large image when another route covers the screen.
 export function VehicleStudio(props: Props) {
   const [focused, setFocused] = useState(false);
   const [active, setActive] = useState(AppState.currentState === 'active');
@@ -30,72 +30,108 @@ export function VehicleStudio(props: Props) {
     return () => sub.remove();
   }, []);
   const { height } = useWindowDimensions();
-  const maxWidth = props.compact ? Math.min(288, height * 0.32) : Math.min(490, height * 0.4);
-  return <View style={[styles.viewport, { maxWidth }]}>
-    {focused && active && <Turntable {...props} />}
+  const maxWidth = props.compact ? Math.min(620, Math.max(288, height * .52)) : Math.min(490, Math.max(280, height * .43));
+  return <View style={[styles.viewport, { maxWidth, borderRadius: props.compact ? 0 : 22 }]}>
+    {focused && active && <Turntable key={props.kind} {...props} />}
   </View>;
 }
 
-function Turntable({ kind, title }: Props) {
+function Turntable({ kind, title, compact }: Props) {
   const reduced = useReducedMotion();
-  const [width, setWidth] = useState(0);
-  const [angle, setAngle] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [visible, setVisible] = useState(false);
   const [paused, setPaused] = useState(false);
-  const [loaded, setLoaded] = useState<StudioKind | null>(null);
-  const [failure, setFailure] = useState<StudioKind | null>(null);
-  const current = useRef(0), origin = useRef(0), dragging = useRef(false);
-  const ready = loaded === kind && failure !== kind;
-  const rotate = useCallback((n: number) => {
-    current.current = studioFrame(n);
-    setAngle(current.current);
-  }, []);
+  const [angle, setAngle] = useState(0);
+  const width = useRef(1), origin = useRef(0), lastSeek = useRef(0);
+  const [poster, clip] = films[kind];
+  const player = useVideoPlayer(clip, p => {
+    p.loop = true;
+    p.muted = true;
+    p.audioMixingMode = 'mixWithOthers';
+    p.timeUpdateEventInterval = .25;
+  });
   useEffect(() => {
-    rotate(0);
-    dragging.current = false;
-    setFailure(null);
-  }, [kind, rotate]);
+    const onStatus = ({ status }: { status: string }) => {
+      if (status === 'error') setFailed(true);
+    };
+    onStatus(player);
+    const status = player.addListener('statusChange', onStatus);
+    const time = player.addListener('timeUpdate', e => setAngle(studioFrame(e.currentTime * STUDIO_FPS)));
+    return () => { status.remove(); time.remove(); };
+  }, [player]);
   useEffect(() => {
-    if (!ready || reduced || paused) return;
-    const timer = setInterval(() => {
-      if (!dragging.current) rotate(current.current + 1);
-    }, 125);
-    return () => clearInterval(timer);
-  }, [ready, paused, reduced, rotate]);
-  const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy) * 1.35,
-    onPanResponderGrant: () => { origin.current = current.current; dragging.current = true; },
-    onPanResponderMove: (_, g) => rotate(origin.current + 64 * g.dx / Math.max(1, width)),
-    onPanResponderRelease: () => { dragging.current = false; },
-    onPanResponderTerminate: () => { dragging.current = false; },
-  }), [width, rotate]);
-  const { col, row } = studioCell(angle);
-  const h = width * 285 / 384;
-  const step = (n: number) => { setPaused(true); rotate(current.current + n); };
-  return <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={StyleSheet.absoluteFill}>
-    {!ready && <View style={styles.placeholder}><V10CategoryImage kind={kind} selected={false}/></View>}
-    <View style={StyleSheet.absoluteFill} {...pan.panHandlers} testID="vehicle-spin"
-      accessible accessibilityRole="adjustable" accessibilityLabel={`Roter ${title}, illustrasjon av biltype`}
-      accessibilityValue={{ min: 0, max: 63, now: angle, text: `${Math.round(angle * 360 / 64)} grader` }}
-      accessibilityActions={[{name:'increment'}, {name:'decrement'}]}
-      onAccessibilityAction={e => step(e.nativeEvent.actionName === 'increment' ? 4 : -4)}>
-      {width > 0 && failure !== kind && <Image key={kind} source={art[kind]} accessible={false}
-        transition={0} cachePolicy="disk" contentFit="fill" allowDownscaling={false}
-        onLoad={() => setLoaded(kind)} onError={() => setFailure(kind)}
-        style={{ position:'absolute', width:width*8, height:h*8, left:-col*width, top:-row*h }} />}
-    </View>
-    {ready && <View style={styles.controls} pointerEvents="box-none">
-      <Pressable style={styles.key} accessibilityRole="button" accessibilityLabel="Roter til venstre"
-        onPress={() => step(-4)}><Text style={styles.controlText}>←</Text></Pressable>
-      <Pressable style={styles.key} disabled={reduced} testID="vehicle-turntable"
-        accessibilityRole="button" accessibilityLabel={reduced ? 'Manuell rotasjon' : paused ? 'Start rotasjon' : 'Sett rotasjon på pause'}
-        onPress={() => setPaused(v => !v)}>
-        <Text style={styles.controlText}>{reduced ? 'Dra' : paused ? 'Spill av' : 'Pause'} · 360°</Text>
-      </Pressable>
-      <Pressable style={styles.key} accessibilityRole="button" accessibilityLabel="Roter til høyre"
-        onPress={() => step(4)}><Text style={styles.controlText}>→</Text></Pressable>
-    </View>}
+    if (failed || reduced || paused) player.pause();
+    else player.play();
+  }, [player, failed, paused, reduced]);
+  const seek = useCallback((frame: number) => {
+    const at = studioFrame(frame);
+    player.currentTime = at / STUDIO_FPS;
+    setAngle(at);
+  }, [player]);
+  const step = (dir: number) => {
+    player.pause();
+    setPaused(true);
+    seek(player.currentTime * STUDIO_FPS + dir * STUDIO_FRAMES / 12);
+  };
+  const pan = useMemo(() => {
+    const drag = (dx: number) => seek(origin.current + STUDIO_FRAMES * dx / width.current);
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 7 && Math.abs(g.dx) > Math.abs(g.dy) * 1.35,
+      onPanResponderGrant: () => {
+        player.pause();
+        setPaused(true);
+        origin.current = player.currentTime * STUDIO_FPS;
+        lastSeek.current = 0;
+      },
+      onPanResponderMove: (_, g) => {
+        const now = Date.now();
+        if (now - lastSeek.current >= 48) { lastSeek.current = now; drag(g.dx); }
+      },
+      onPanResponderRelease: (_, g) => drag(g.dx),
+    });
+  }, [player, seek]);
+  return <View style={StyleSheet.absoluteFill} onLayout={e => { width.current = Math.max(1, e.nativeEvent.layout.width); }}>
+    {!failed && <VideoView style={StyleSheet.absoluteFill} player={player} contentFit="contain" surfaceType="textureView"
+      pointerEvents="none" nativeControls={false} allowsPictureInPicture={false} onFirstFrameRender={() => setVisible(true)} />}
+    {(!visible || failed) && <Image source={poster} style={StyleSheet.absoluteFill} contentFit="contain" accessible={false} transition={0}/>}
+    {!failed && <>
+      <View style={StyleSheet.absoluteFill} {...pan.panHandlers} testID="vehicle-spin" accessible
+        accessibilityRole="adjustable" accessibilityLabel={`Roter ${title}, illustrasjon av biltype`}
+        accessibilityValue={{min:0, max:STUDIO_FRAMES-1, now:angle, text:`${Math.round(angle*360/STUDIO_FRAMES)} grader`}}
+        accessibilityActions={[{name:'increment'}, {name:'decrement'}]}
+        onAccessibilityAction={e => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}/>
+      <View style={[styles.controls, compact && { top: 8, right: 16 }]} pointerEvents="box-none">
+        {!compact && <Pressable style={styles.key} accessibilityRole="button" accessibilityLabel="Roter til venstre" onPress={() => step(-1)}><Text style={styles.controlText}>←</Text></Pressable>}
+        <Pressable testID="vehicle-turntable" style={styles.key} disabled={reduced} accessibilityRole="button"
+          accessibilityLabel={reduced ? 'Dra for å rotere' : paused ? 'Start rotasjon' : 'Sett rotasjon på pause'} onPress={() => setPaused(v => !v)}>
+          <View style={styles.capsule}>
+            {reduced ? null : paused ? (
+              <View style={{width:0,height:0,borderLeftWidth:9,borderTopWidth:5,borderBottomWidth:5,borderColor:'transparent',borderLeftColor:'#fff'}}/>
+            ) : (
+              <View style={{width:8,height:10,borderLeftWidth:2.5,borderRightWidth:2.5,borderColor:'#fff'}}/>
+            )}
+            <Text style={{fontFamily:font.semibold, fontSize:12, color:'#fff'}}>{reduced ? 'Dra · ' : ''}360°</Text>
+          </View>
+        </Pressable>
+        {!compact && <Pressable style={styles.key} accessibilityRole="button" accessibilityLabel="Roter til høyre" onPress={() => step(1)}><Text style={styles.controlText}>→</Text></Pressable>}
+      </View>
+    </>}
   </View>;
 }
+
+export function StudioHeader({ top, simple = false, kind = 'premium' }: { top: number; simple?: boolean; kind?: StudioKind }) {
+  useColorTheme();
+  const {height} = useWindowDimensions();
+  return <View style={{marginHorizontal:-24, paddingTop: Math.max(top+9,22), backgroundColor:'#08080A'}}>
+    <View style={{flexDirection:'row', alignItems:'center', paddingHorizontal:24, gap:10, minHeight:42}}>
+      <BrandBadge size={36}/>
+      <Text maxFontSizeMultiplier={1.3} style={{color:'white',fontFamily:font.extraBold,fontSize:27,letterSpacing:-1.1}}>SNAR</Text>
+    </View>
+    {simple || height < 490 ? <View style={{height:24}}/> : <VehicleStudio compact kind={kind} title={kind === 'premium' ? 'Premium' : 'SNAR'}/>}
+    <LinearGradient pointerEvents="none" colors={['rgba(8,8,10,0)',colors.bg]} style={{position:'absolute',bottom:0,left:0,right:0,height:simple ? 18 : 28}}/>
+  </View>;
+}
+
 
 type Item = { type: StudioKind; name: string; price: string; disabled: boolean; details: string };
 export function StudioPicker({ items, selected, onSelect }: {
@@ -107,7 +143,7 @@ export function StudioPicker({ items, selected, onSelect }: {
     {active && <>
       <VehicleStudio kind={active.type} title={active.name}/>
       <View style={styles.summary}>
-        <Text style={{ fontFamily:font.bold, fontSize:28, color:colors.text, letterSpacing:-1 }}>{active.name}</Text>
+        <Text style={{ fontFamily:font.bold, flexShrink:1, fontSize:28, color:colors.text, letterSpacing:-1 }}>{active.name}</Text>
         <Text accessibilityLiveRegion="polite" style={{ fontFamily:font.bold, fontSize:23, color:colors.text, fontVariant:['tabular-nums'] }}>{active.price}</Text>
       </View>
       {!!active.details && <Text style={{ fontSize:14,color:colors.textSecondary }}>{active.details}</Text>}
@@ -119,7 +155,7 @@ export function StudioPicker({ items, selected, onSelect }: {
           accessibilityState={{ checked, disabled:item.disabled }} disabled={item.disabled}
           accessibilityLabel={`${item.name}, ${item.price}, ${item.details}`}
           onPress={() => { if (!checked && !item.disabled) onSelect(item.type); }}
-          style={[styles.choice, {backgroundColor:checked ? colors.accentSoft : colors.cardSubtle,
+          style={[styles.choice, {backgroundColor:checked ? colors.accentSoft : colors.cardSubtle, opacity:item.disabled ? .62 : 1,
             borderColor:checked ? colors.accent : colors.lineStrong, flexGrow:item.type === 'premium' ? 1.6 : 1 }]}>
           <Text style={{fontFamily:font.semibold,fontSize:14,textAlign:'center',color:colors.text}}>
             {item.type==='trygg'?'XL':item.name}
@@ -132,13 +168,13 @@ export function StudioPicker({ items, selected, onSelect }: {
   </View>;
 }
 const styles = StyleSheet.create({
-  viewport: { alignSelf:'center', width:'100%', overflow:'hidden', aspectRatio:384/285, backgroundColor:'#08080a', borderRadius:22 },
-  placeholder: { position:'absolute', left:0, top:0, right:0, bottom:0, alignItems:'center', justifyContent:'center' },
-  controls: { position:'absolute', top:0, right:0, flexDirection:'row', alignItems:'center' },
-  key: { minWidth:44, minHeight:44, alignItems:'center', justifyContent:'center' },
-  controlText: { color:'#fff', fontFamily:font.semibold, fontSize:13, backgroundColor:'rgba(8,8,10,0.86)', padding:5, borderRadius:12 },
+  viewport:{ alignSelf:'center', width:'100%', aspectRatio:1536/1140, overflow:'hidden', backgroundColor:'#08080a' },
+  controls:{position:'absolute',top:0,right:4,flexDirection:'row',alignItems:'center'},
+  key:{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'},
+  capsule:{flexDirection:'row',alignItems:'center',gap:8,borderWidth:1,borderColor:'rgba(255,255,255,.21)',paddingHorizontal:11,paddingVertical:6,borderRadius:18,backgroundColor:'rgba(8,8,10,.78)'},
+  controlText:{fontFamily:font.bold,fontSize:18,color:'#fff',textShadowColor:'#000',textShadowRadius:4},
   summary:{ flexDirection:'row', justifyContent:'space-between', flexWrap:'wrap', gap:6, alignItems:'baseline' },
   choices:{ flexDirection:'row', gap:5, flexWrap:'wrap' },
-  choice:{ minWidth:62, flexBasis:'auto', minHeight:66, borderRadius:16, borderWidth:1.5, padding:6, gap:3, justifyContent:'center' },
+  choice:{ minWidth:62, flexBasis:'auto', minHeight:72, borderRadius:16, borderWidth:1.5, padding:6, gap:3, justifyContent:'center' },
   selected:{ width:18, height:3, alignSelf:'center', borderRadius:2 },
 });

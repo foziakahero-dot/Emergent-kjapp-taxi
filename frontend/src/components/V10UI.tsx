@@ -17,8 +17,8 @@ export function V10Screen({ children, dock = false, style, testID }: { children:
 export function V10Header({ title, onBack, right }: { title?: string; onBack?: () => void; right?: React.ReactNode }) {
   useColorTheme();
   return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, marginBottom: 14 }}>
-    {onBack && <Pressable accessibilityRole="button" accessibilityLabel="Tilbake" onPress={onBack} style={{ width: 48, height: 48, marginLeft: -12, alignItems: 'center', justifyContent: 'center' }}><V10Icon name="chevL" /></Pressable>}
-    <Text style={{ flex: 1, textAlign: onBack ? 'center' : 'left', marginRight: onBack && !right ? 36 : 0, fontFamily: font.bold, fontSize: 19, lineHeight: 25, letterSpacing: -.4 }}>{title}</Text>{right}
+    {onBack && <Pressable accessibilityRole="button" accessibilityLabel="Tilbake" onPress={onBack} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, borderWidth:1, borderColor:colors.line, alignItems: 'center', justifyContent: 'center' }}><V10Icon name="chevL" /></Pressable>}
+    <Text style={{ flex: 1, textAlign: onBack ? 'center' : 'left', marginRight: onBack && !right ? 44 : 0, fontFamily: font.bold, fontSize: 19, lineHeight: 25, letterSpacing: -.4 }}>{title}</Text>{right}
   </View>;
 }
 export function V10Group({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -27,7 +27,7 @@ export function V10Group({ children, style }: { children: React.ReactNode; style
 }
 export function V10Section({ title, children }: { title: string; children: React.ReactNode }) {
   useColorTheme();
-  return <View style={{ marginTop: 24 }}><Text style={{ marginHorizontal: 4, marginBottom: 10, fontFamily: font.semibold, fontSize: 11, lineHeight: 14, letterSpacing: .66, textTransform: 'uppercase', color: colors.textMuted }}>{title}</Text>{children}</View>;
+  return <View style={{ marginTop: 24 }}><Text style={{ marginHorizontal: 4, marginBottom: 10, fontFamily: font.semibold, fontSize: 12, lineHeight: 17, letterSpacing: 1.1, textTransform: 'uppercase', color: colors.textMuted }}>{title}</Text>{children}</View>;
 }
 export function V10Row({ icon, title, subtitle, right, onPress, border = false, testID, disabled = false }: {
   icon?: string; title: string; subtitle?: string; right?: React.ReactNode; onPress?: () => void; border?: boolean; testID?: string; disabled?: boolean;

@@ -1,3 +1,4 @@
+import { BrandLines } from '@/src/components/BrandLines';
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -22,7 +23,8 @@ export default function DriverProfile() {
   const missing = [data.drivers_license_path, data.taxi_license_path].filter(value => !value).length;
   const rating = typeof ratings.data?.average === 'number' && ratings.data?.count > 0 ? ratings.data.average.toLocaleString('nb-NO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : null;
   return <V10Screen dock testID="driver-profile-screen"><V10Entrance fade>
-    <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center', marginVertical: 16 }}>
+    <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center', marginVertical: 16, padding:18, overflow:'hidden', borderWidth:1, borderColor:colors.line, backgroundColor:colors.surfaceRaised, borderRadius:24 }}>
+      <BrandLines/>
       <Pressable accessibilityRole="button" accessibilityLabel="Endre profilbilde" onPress={() => router.push('/driver-profile-photo')} testID="driver-profile-photo-open" style={{ width: 72, height: 72, borderRadius: 24.48, overflow: 'hidden', backgroundColor: colors.cardSubtle, alignItems: 'center', justifyContent: 'center' }}>
         <DriverAvatar account={{ ...data, id: user?.id }} size={72} />
       </Pressable>

@@ -1,3 +1,4 @@
+import { BrandLines } from '@/src/components/BrandLines';
 import { FigmaGradient } from '@/src/components/FigmaGradient';
 import { Text } from '@/src/components/Typography';
 import React, { useCallback, useState } from 'react';
@@ -27,7 +28,8 @@ export default function Wallet() {
     <ScrollView style={s.screen} contentContainerStyle={{ paddingTop: insets.top + 56, paddingHorizontal: 28, paddingBottom: insets.bottom + 112 }}>
       <Text style={s.title}>Lommebok</Text>
 
-      <FigmaGradient angle={135} colors={['#241317', '#8B0C21', '#CC0F27']} style={s.creditCard}>
+      <FigmaGradient angle={135} colors={['#190B19', '#6B102A', '#A91134']} style={s.creditCard}>
+        <BrandLines color="#FFBFCC"/>
         <Text style={s.creditEyebrow}>SNAR-KREDITT</Text>
         <Text style={s.creditTitle}>Kommer snart</Text>
         <Text style={s.creditSub}>Kreditt og verving er ikke aktivert i beta.</Text>
@@ -58,7 +60,7 @@ export default function Wallet() {
 const useStyles = makeStyles(c => ({
   screen: { flex: 1, backgroundColor: c.bg },
   title: { color: c.text, fontFamily: font.semibold, fontSize: 24, letterSpacing: -0.5 },
-  creditCard: { marginTop: 24, borderRadius: 24, padding: 20, backgroundColor: c.accent },
+  creditCard: { overflow:'hidden', marginTop: 20, minHeight:145, justifyContent:'center', borderRadius: 24, padding: 20, backgroundColor: c.accent },
   creditEyebrow: { color: 'rgba(255,255,255,0.78)', fontFamily: font.mono, fontSize: 10, letterSpacing: 1.7 },
   creditTitle: { color: c.accentOn, fontFamily: font.semibold, fontSize: 27, marginTop: 8 },
   creditSub: { color: 'rgba(255,255,255,0.82)', fontSize: 12, marginTop: 4 },
@@ -67,6 +69,6 @@ const useStyles = makeStyles(c => ({
   methodIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: c.cardSubtle },
   methodTitle: { color: c.text, fontFamily: font.semibold, fontSize: 14 },
   methodSub: { color: c.textSecondary, fontSize: 12, lineHeight: 16, marginTop: 0 },
-  activePill: { color: c.accentOn, fontFamily: font.semibold, fontSize: 10, backgroundColor: c.online, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  activePill: { color: c.accentOn, fontFamily: font.semibold, fontSize: 12, backgroundColor: '#066549', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
 }));
 

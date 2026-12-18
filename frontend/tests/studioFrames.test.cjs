@@ -18,7 +18,7 @@ function compile(file, modules = {}) {
   const api = {};
   function resolve(id) {
     if (id.startsWith('react/') || id === 'react') return require(id);
-    if (id.endsWith('.webp')) return id;
+    if (id.endsWith('.webp') || id.endsWith('.mp4')) return id;
     if (id in modules) return modules[id];
     throw new Error(`Unmocked dependency ${id}`);
   }
@@ -28,7 +28,16 @@ function compile(file, modules = {}) {
 const frames = compile('lib/studioFrames.ts');
 const { badges } = compile('lib/vehicleComparison.ts');
 let reduced = false, changeState;
+let player;
 const dependencies = {
+  'expo-video':{VideoView:'Video',useVideoPlayer:(clip,setup)=>React.useMemo(()=>{
+    player={status:'readyToPlay',currentTime:0,playing:false,handlers:{},play(){this.playing=true},pause(){this.playing=false},
+      addListener(name,cb){this.handlers[name]=cb; return {remove(){}}}};
+    setup(player);
+    return player;
+  },[clip])},
+  'expo-linear-gradient':{LinearGradient:'Gradient'},
+  './BrandBadge':{BrandBadge:'Mark'},
   'react-native':{
     View:'View', Pressable:'Pressable', ScrollView:'ScrollView',
     StyleSheet:{create:s=>s}, Platform:{OS:'web'},
@@ -62,49 +71,52 @@ const booking = compile('components/CustomerBookingView.tsx',{
   './FigmaGradient':{},'./V10Glass':{V10Glass:'Glass'},'./V10CustomerAvatar':{},'./V10Entrance':{},
   './GooglePaySetupButton':{},'./AvailableDriverList':{},'expo-haptics':{},
 });
-test('each direction reaches 64 unique views, with correct quadrant transitions',()=>{
-  const coords=Array.from({length:64},(_,i)=>frames.studioCell(i));
-  assert.equal(new Set(coords.map(cell=>JSON.stringify(cell))).size,64);
-  assert.deepEqual(coords[16],{col:4,row:0});
-  assert.deepEqual(coords[32],{col:0,row:4});
-  assert.deepEqual(coords[48],{col:4,row:4});
-  assert.equal(frames.studioFrame(-1),63);assert.equal(frames.studioFrame(64),0);
+test('one revolution is 192 frames at 30 fps, including negative drag and wrapping',()=>{
+  assert.equal(frames.STUDIO_FRAMES,192);
+  assert.equal(frames.STUDIO_FPS,30);
+  assert.equal(frames.studioFrame(-1),191);
+  assert.equal(frames.studioFrame(192),0);
   assert.equal(frames.studioFrame(NaN),0);
+  for(const kind of ['snar','premium','suv','xl']){
+    const file = path.resolve(__dirname, '../assets/vehicles/showroom',kind+'.mp4');
+    const film = fs.readFileSync(file);
+    assert.ok(film.indexOf('moov')>0 && film.indexOf('moov')<film.indexOf('mdat'));
+    const avc = film.indexOf('avc1',film.indexOf('stsd'));
+    assert.ok(avc>0);
+    assert.equal(film.readUint16BE(avc+28),1536);
+    assert.equal(film.readUint16BE(avc+30),1140);
+    assert.equal(film.readUInt32BE(film.indexOf('stsz')+12),192);
+    assert.equal(film.indexOf('soun'),-1);
+  }
 });
-test('drag, autoplay, pause, background, reduced motion and failed image',()=>{
-  const realSet=global.setInterval, realClear=global.clearInterval;
-  let spin=null, root;
-  global.setInterval=(fn)=>{spin=fn;return 1};
-  global.clearInterval=()=>{spin=null};
-  const view=()=>React.createElement(studio.VehicleStudio,{kind:'premium',title:'Premium'});
+test('native rotation, poster, drag, pause, background, reduced motion and video failure',()=>{
+  let root;
+  const get=testID=>root.root.findByProps({testID}).props;
   try {
-    act(()=>{root=create(view())});
-    const spinView=()=>root.root.findByProps({testID:'vehicle-spin'});
-    act(()=>root.root.find(n=>typeof n.props.onLayout==='function').props.onLayout({nativeEvent:{layout:{width:320}}}));
-    act(()=>root.root.findByType('Image').props.onLoad());
-    act(()=>spin());
-    assert.equal(spinView().props.accessibilityValue.now,1);
-    act(()=>root.root.findByProps({testID:'vehicle-turntable'}).props.onPress());
-    assert.equal(spin,null);
-    const handlers=spinView().props;
-    assert.equal(handlers.onMoveShouldSetPanResponder(null,{dx:10,dy:60}),false);
-    act(()=>{handlers.onPanResponderGrant();handlers.onPanResponderMove(null,{dx:160});handlers.onPanResponderRelease()});
-    assert.equal(spinView().props.accessibilityValue.now,33);
-    act(()=>changeState('background'));
+    act(()=>{root=create(React.createElement(studio.VehicleStudio,{kind:'premium',title:'Premium'}))});
+    assert.ok(player.playing && player.muted && player.loop);
+    assert.equal(root.root.findAllByType('Image').length,1);
+    act(()=>root.root.findByType('Video').props.onFirstFrameRender());
     assert.equal(root.root.findAllByType('Image').length,0);
+    act(()=>root.root.find(n=>typeof n.props.onLayout==='function').props.onLayout({nativeEvent:{layout:{width:320}}}));
+    act(()=>get('vehicle-turntable').onPress());
+    assert.equal(player.playing,false);
+    const handlers=get('vehicle-spin');
+    assert.equal(handlers.onMoveShouldSetPanResponder(null,{dx:10,dy:60}),false);
+    act(()=>{handlers.onPanResponderGrant();handlers.onPanResponderMove(null,{dx:160});handlers.onPanResponderRelease(null,{dx:160})});
+    assert.equal(get('vehicle-spin').accessibilityValue.now,96);
+    assert.equal(player.currentTime,3.2);
+    act(()=>changeState('background'));
+    assert.equal(root.root.findAllByType('Video').length,0);
     reduced=true;
     act(()=>changeState('active'));
-    act(()=>root.root.find(n=>typeof n.props.onLayout==='function').props.onLayout({nativeEvent:{layout:{width:320}}}));
-    act(()=>root.root.findByType('Image').props.onLoad());
-    assert.equal(spin,null);
-    act(()=>spinView().props.onAccessibilityAction({nativeEvent:{actionName:'decrement'}}));
-    assert.equal(spinView().props.accessibilityValue.now,60);
-    act(()=>root.root.findByType('Image').props.onError());
-    assert.equal(root.root.findAllByType('Still').length,1);
-  } finally {
-    if(root)act(()=>root.unmount());
-    reduced=false;global.setInterval=realSet;global.clearInterval=realClear;
-  }
+    assert.equal(player.playing,false);
+    act(()=>get('vehicle-spin').onAccessibilityAction({nativeEvent:{actionName:'decrement'}}));
+    assert.equal(get('vehicle-spin').accessibilityValue.now,176);
+    act(()=>player.handlers.statusChange({status:'error'}));
+    assert.equal(root.root.findAllByType('Video').length,0);
+    assert.equal(root.root.findAllByType('Image').length,1);
+  } finally { if(root)act(()=>root.unmount()); reduced=false; }
 });
 test('actual vehicle sheet consumes the current offer and preserves the review boundary',()=>{
   const selected=[],review=[],orders=[];

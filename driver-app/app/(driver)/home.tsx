@@ -723,7 +723,7 @@ export default function DriverHome() {
 
 const useStyles = makeStyles((c) => ({
     driverHeaderWrap: { position: 'absolute', left: 16, right: 16, zIndex: 50 },
-    offlineMapWash: { backgroundColor: c.bg, opacity: .42 },
+    offlineMapWash: { backgroundColor: c.bg, opacity: .23 },
     driverHeader: { minHeight: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 16, paddingHorizontal: 14, backgroundColor: 'rgba(255,255,255,0.96)', borderWidth: 1, borderColor: c.line, shadowColor: '#0B0E14', shadowOpacity: 0.10, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
     driverIdentity: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
     headerName: { color: c.text, fontFamily: font.semibold, fontSize: 14, maxWidth: 180 },

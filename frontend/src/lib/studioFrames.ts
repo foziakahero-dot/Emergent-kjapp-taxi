@@ -1,9 +1,8 @@
 export type StudioKind = 'ai-first' | 'premium' | 'suv' | 'trygg';
+export const STUDIO_FRAMES = 192;
+export const STUDIO_FPS = 30;
 export function studioFrame(value: number) {
-  return Number.isFinite(value) ? ((Math.round(value) % 64) + 64) % 64 : 0;
-}
-// The 8×8 sheet consists of four 4×4 quadrants, each covering 90 degrees.
-export function studioCell(value: number) {
-  const n = studioFrame(value);
-  return { col: 4 * ((n >> 4) & 1) + n % 4, row: 4 * (n >> 5) + ((n >> 2) & 3) };
+  return Number.isFinite(value)
+    ? ((Math.round(value) % STUDIO_FRAMES) + STUDIO_FRAMES) % STUDIO_FRAMES
+    : 0;
 }

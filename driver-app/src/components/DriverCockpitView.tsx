@@ -166,15 +166,15 @@ export function DriverCockpitView(p: Props) {
       <DriverWaitingCard connected={p.connected} gpsReady={p.gpsReady} plate={p.user?.plate} target={p.mapTarget} onHeight={p.onWaitingHeight} />
     </View> : <Sheet padBottom={driverDockBottom(insets.bottom) + DRIVER_DOCK_HEIGHT + 12}>
       <Text style={v10.overline}>SNAR DRIVER</Text><Text style={[v10.title, { marginTop: 6 }]}>Du er offline</Text>
-      <Text style={[v10.secondary, { marginTop: 6, marginBottom: 18 }]}>Du mottar ingen turforespørsler. Gå online når du er klar.</Text>
+      <Text style={[v10.secondary, { marginTop: 6, marginBottom: 18 }]}>Gå online når du er klar til å ta imot turer.</Text>
       <V10Action height={58} icon="power" label="Gå online" onPress={p.onOnline} busy={p.busy} testID="driver-go-online" />
-      <View testID="driver-readiness" style={{ marginTop: 18, gap: 6 }}>
+      <View testID="driver-readiness" style={{ marginTop:16, gap:10, padding:16, borderRadius:20, backgroundColor:colors.cardSubtle, borderWidth:1, borderColor:colors.line }}>
         {p.readinessError ? <><Text accessibilityRole="alert" style={v10.secondary}>{p.readinessError}</Text><V10Action kind="ghost" small label="Oppdater kontostatus" onPress={p.onRefreshReadiness} /></> : !p.readiness ? <Text style={v10.caption}>Henter kontostatus…</Text> : <>
           {[
             ['Profil', p.readiness.account_approved === true && p.readiness.profile_photo_ok === true],
             ['Bil', !!p.readiness.vehicle_id && p.readiness.vehicle?.operational === true],
             ['Dokumenter', p.readiness.driver?.operational === true && p.readiness.vehicle?.operational === true],
-          ].map(([label, ready]) => <View key={String(label)} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}><Text style={v10.secondary}>{label}</Text><Text style={[v10.caption, { color: ready ? colors.success : colors.warning }]}>{ready ? 'OK' : 'Må kontrolleres'}</Text></View>)}
+          ].map(([label, ready]) => <View key={String(label)} style={{ flexDirection: 'row', alignItems:'center', flexWrap:'wrap', justifyContent: 'space-between', gap: 8 }}><Text style={v10.secondary}>{label}</Text><Text style={[v10.caption, { color: ready ? colors.success : colors.warning }]}>{ready ? 'Klar' : 'Må kontrolleres'}</Text></View>)}
           {p.readiness.message ? <Text accessibilityRole="alert" style={[v10.caption, { marginTop: 6 }]}>{p.readiness.message}</Text> : null}
           {p.readiness.internal_beta_test ? <Text style={v10.caption}>Intern testtilgang. Dokumenter er ikke godkjent for ordinær drift.</Text> : null}
         </>}

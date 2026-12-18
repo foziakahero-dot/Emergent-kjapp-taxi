@@ -1,3 +1,4 @@
+import { StopGlyph } from './PointMarker';
 import { fitMapView, mapFocusPoints, MapContentInsets, MapFocusMode } from '@/src/lib/mapFocus';
 import { Text } from '@/src/components/Typography';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -246,32 +247,22 @@ export function InteractiveMap({
           <Svg width={w} height={h} style={{ position: 'absolute', top: 0, left: 0 }} pointerEvents="none">
             {routeLine ? (
               <>
-                <Polyline points={routeLine} fill="none" stroke={colors.surface} strokeOpacity={.9} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
-                <Polyline points={routeLine} fill="none" stroke={colors.route} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" />
+                <Polyline points={routeLine} fill="none" stroke={colors.route} strokeOpacity={.18} strokeWidth={14} strokeLinecap="round" strokeLinejoin="round" />
+                <Polyline points={routeLine} fill="none" stroke={colors.bg} strokeOpacity={.94} strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" />
+                <Polyline points={routeLine} fill="none" stroke={colors.route} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
               </>
             ) : null}
 
 
 
-            {pickup ? (
-              <G>
-                <Ellipse cx={sx(pickup.lng)} cy={sy(pickup.lat) + 3} rx={10} ry={3.5} fill="#000" opacity={.16} /><Circle cx={sx(pickup.lng)} cy={sy(pickup.lat)} r={11} fill={colors.surface} stroke={colors.surfaceInverse} strokeWidth={1.2} strokeOpacity={.15} />
-                <Circle cx={sx(pickup.lng)} cy={sy(pickup.lat)} r={6.4} fill={colors.accent} />
-                <Circle cx={sx(pickup.lng)} cy={sy(pickup.lat)} r={2.4} fill="#fff" />
-              </G>
-            ) : null}
+            {pickup ? <StopGlyph kind="pickup" x={sx(pickup.lng)} y={sy(pickup.lat)} /> : null}
 
-            {dropoff ? (
-              <G>
-                <Ellipse cx={sx(dropoff.lng)} cy={sy(dropoff.lat) + 3} rx={10} ry={3.5} fill="#000" opacity={.16} /><Rect x={sx(dropoff.lng) - 10.5} y={sy(dropoff.lat) - 10.5} width={21} height={21} rx={6.5} fill={colors.surfaceInverse} />
-                <Rect x={sx(dropoff.lng) - 3.6} y={sy(dropoff.lat) - 3.6} width={7.2} height={7.2} rx={1.6} fill={colors.surface} />
-              </G>
-            ) : null}
+            {dropoff ? <StopGlyph kind="dropoff" x={sx(dropoff.lng)} y={sy(dropoff.lat)} /> : null}
 
             {user && (!pickup || Math.abs(user.lat - pickup.lat) > 1e-6 || Math.abs(user.lng - pickup.lng) > 1e-6) ? (
               <G>
-                <Circle cx={sx(user.lng)} cy={sy(user.lat)} r={22} fill="rgba(255,0,0,0.16)" />
-                <Circle cx={sx(user.lng)} cy={sy(user.lat)} r={9} fill={colors.accent} stroke="#FFFFFF" strokeWidth={2.5} />
+                <Circle cx={sx(user.lng)} cy={sy(user.lat)} r={22} fill="rgba(39,136,255,0.28)" />
+                <Circle cx={sx(user.lng)} cy={sy(user.lat)} r={9} fill="#2988FF" stroke="#FFFFFF" strokeWidth={2.5} />
                 <Circle cx={sx(user.lng)} cy={sy(user.lat)} r={3} fill="#FFFFFF" />
                 <SvgText x={sx(user.lng)} y={sy(user.lat) - 18} fill={colors.text} fontSize="11" fontWeight="700" textAnchor="middle">Du er her</SvgText>
               </G>

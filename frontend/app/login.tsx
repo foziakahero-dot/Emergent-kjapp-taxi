@@ -1,4 +1,4 @@
-import { VehicleStudio } from '@/src/components/VehicleStudio';
+import { StudioHeader } from '@/src/components/VehicleStudio';
 import { V10Action, V10Header, v10 } from '@/src/components/V10UI';
 import { Icon } from '@/src/components/Icon';
 import { Text, TextInput } from '@/src/components/Typography';
@@ -11,7 +11,6 @@ import { colors, font, useColorTheme } from '@/src/theme';
 import { AppleSignInButton } from '@/src/components/AppleSignInButton';
 import { apiError } from '@/src/lib/format';
 import { authApi } from '@/src/lib/api';
-import { SnarWordmark } from '@/src/components/SnarWordmark';
 import { V10Entrance } from '@/src/components/V10Entrance';
 import { PhoneSignupFields } from '@/src/components/PhoneSignupFields';
 import { accountLinkInstructions, requiresAccountLink, socialProvider, type SocialProvider } from '@/src/lib/socialAccountRecovery';
@@ -19,7 +18,7 @@ import { accountLinkInstructions, requiresAccountLink, socialProvider, type Soci
 const isCustomerRole = (role?: string) => !role || role === 'user' || role === 'customer';
 
 export default function Login() {
-  const theme = useColorTheme();
+  useColorTheme();
   const { login, loginWithOtp, logout, signInWithGoogle, signInWithApple } = useAuth();
   const router = useRouter();
   const params = useLocalSearchParams<{ linkProvider?: string }>();
@@ -157,16 +156,13 @@ export default function Login() {
     }
   };
 
-  return <KeyboardAvoidingView style={{ flex: 1, backgroundColor: theme.effective === 'dark' ? colors.bg : '#FFFFFF' }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingTop: Math.max(28, insets.top + 14), paddingBottom: Math.max(40, insets.bottom + 6) }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-      <View style={{ alignItems: 'center' }}><SnarWordmark /></View>
-      {!challenge && !linkProvider && !phoneSignup && mode === 'phone' ? (
-        <View style={{ marginTop: 14 }}><VehicleStudio compact kind="premium" title="Premium" /></View>
-      ) : null}
-      <V10Entrance style={{ marginTop: 16, alignItems: 'center' }}><Text style={[v10.title, { textAlign: 'center', fontFamily: font.bold, fontSize: 30, lineHeight: 36, letterSpacing: -1 }]}>{challenge && mode === 'phone' ? 'Skriv inn koden' : mode === 'password' ? 'Logg inn' : phoneSignup ? 'Opprett konto' : 'Velkommen til SNAR'}</Text><Text style={[v10.secondary, { marginTop: 10, textAlign: 'center', maxWidth: 290 }]}>{mode === 'password' ? 'Logg inn med e-post og passord.' : challenge ? phoneSignup ? 'Bekreft mobilnummeret med koden fra SMS. Kontoen opprettes etter bekreftelsen.' : 'Hvis nummeret er knyttet til en kundekonto, får du en engangskode på SMS.' : phoneSignup ? 'Vi sender deg en kode på SMS for å bekrefte nummeret ditt.' : 'Logg inn for å bestille en tur.'}</Text></V10Entrance>
+  return <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingBottom: Math.max(16, insets.bottom + 2) }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <StudioHeader top={insets.top} simple={!!challenge || !!linkProvider || phoneSignup || mode !== 'phone'} />
+      <V10Entrance style={{ marginTop: 8, alignItems: 'flex-start' }}><Text style={[v10.title, { textAlign: 'left', fontFamily: font.bold, fontSize: 33, lineHeight: 39, letterSpacing: -1.25 }]}>{challenge && mode === 'phone' ? 'Skriv inn koden' : mode === 'password' ? 'Logg inn' : phoneSignup ? 'Opprett konto' : 'Hvor skal du?'}</Text><Text style={[v10.secondary, { marginTop: 6, textAlign: 'left', maxWidth: 440 }]}>{mode === 'password' ? 'Logg inn med e-post og passord.' : challenge ? phoneSignup ? 'Bekreft mobilnummeret med koden fra SMS. Kontoen opprettes etter bekreftelsen.' : 'Hvis nummeret er knyttet til en kundekonto, får du en engangskode på SMS.' : phoneSignup ? 'Vi sender deg en kode på SMS for å bekrefte nummeret ditt.' : 'Logg inn for å bestille din neste tur.'}</Text></V10Entrance>
       {linkProvider ? <Text testID="login-link-instructions" accessibilityRole="alert" style={[v10.secondary, { marginTop: 16 }]}>{accountLinkInstructions(linkProvider)}</Text> : null}
       {mode === 'phone' ? <View style={{ marginTop: 18, gap: 12 }}>
-        {!challenge ? <View style={{ minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.cardSubtle }}><Text style={v10.body}>+47</Text><TextInput testID="login-phone" accessibilityLabel="Norsk mobilnummer" value={phone} onChangeText={setPhone} editable={!busy} placeholder="Mobilnummer" keyboardType="phone-pad" autoComplete="tel-national" textContentType="telephoneNumber" returnKeyType="go" onSubmitEditing={() => void submitPhone()} placeholderTextColor={colors.textMuted} style={{ flex: 1, minHeight: 60, color: colors.text, fontFamily: font.body, fontSize: 18 }} /></View>
+        {!challenge ? <View style={{ minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.cardSubtle }}><Text style={[v10.body, {fontFamily:font.semibold}]}>+47</Text><View style={{width:1,height:22,backgroundColor:colors.lineStrong}}/><TextInput testID="login-phone" accessibilityLabel="Norsk mobilnummer" value={phone} onChangeText={setPhone} editable={!busy} placeholder="Mobilnummer" keyboardType="phone-pad" autoComplete="tel-national" textContentType="telephoneNumber" returnKeyType="go" onSubmitEditing={() => void submitPhone()} placeholderTextColor={colors.textMuted} style={{ flex: 1, minHeight: 60, color: colors.text, fontFamily: font.body, fontSize: 18 }} /></View>
         : <TextInput testID="login-otp" accessibilityLabel="Engangskode fra SMS" value={code} onChangeText={value => setCode(value.replace(/\D/g, '').slice(0, 10))} editable={!busy} placeholder="Engangskode" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" autoFocus maxLength={10} returnKeyType="go" onSubmitEditing={() => void submitPhone()} style={{ minHeight: 60, paddingHorizontal: 16, borderRadius: 16, borderWidth: 1, borderColor: colors.lineStrong, color: colors.text, fontFamily: font.medium, fontSize: 24, letterSpacing: 6 }} />}
         {phoneSignup && !challenge ? <PhoneSignupFields name={fullName} email={email} accepted={acceptedTerms} disabled={busy} onName={setFullName} onEmail={setEmail} onAccepted={setAcceptedTerms} /> : null}
         {otpSignupEnabled && !challenge ? <V10Action kind="ghost" small testID="login-phone-signup-toggle" label={phoneSignup ? 'Har du konto? Logg inn med mobilnummer' : 'Opprett konto med mobilnummer'} disabled={busy} onPress={() => { setPhoneSignup(value => !value); setAcceptedTerms(false); setError(''); }} /> : null}
@@ -179,10 +175,10 @@ export default function Login() {
       <View style={{ marginTop: 12 }}><V10Action label="Logg inn" onPress={() => void submit()} busy={loading} disabled={busy && !loading} testID="login-submit" /></View><V10Action kind="ghost" label="Glemt passord?" onPress={() => router.push('/forgot-password')} disabled={busy} testID="login-forgot-password" />
       </>}
       {error ? <Text testID="login-error" accessibilityRole="alert" style={[v10.secondary, { color: colors.danger, marginTop: 12 }]}>{error}</Text> : null}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 15 }}><View style={{ flex: 1, height: 1, backgroundColor: colors.line }} /><Text style={v10.caption}>eller</Text><View style={{ flex: 1, height: 1, backgroundColor: colors.line }} /></View>
-      <View style={{ gap: 8 }}>{Platform.OS === 'ios' && nativeConfig?.apple_enabled ? <AppleSignInButton loading={appleLoading} disabled={busy && !appleLoading} onPress={appleSignIn} /> : null}{googleReady ? <V10Action kind="soft" icon="google" label="Fortsett med Google" busy={gLoading} disabled={busy && !gLoading} onPress={() => void googleSignIn()} testID="login-google" /> : null}<V10Action kind="soft" label={mode === 'phone' ? 'Logg inn med e-post' : 'Logg inn med mobilnummer'} disabled={busy} onPress={() => { setMode(mode === 'phone' ? 'password' : 'phone'); setError(''); }} testID="login-switch-method" /></View>
-      <View style={{ marginTop: 8 }}><V10Action kind="ghost" small label="Ny hos SNAR? Opprett konto" onPress={() => router.push('/register')} disabled={busy} testID="login-to-register" /></View>
-      <Text style={[v10.caption, { marginTop: 'auto', paddingTop: 24, textAlign: 'center', lineHeight: 18 }]}>Ved å fortsette godtar du SNARs <Text style={{ textDecorationLine: 'underline', color: colors.text }} onPress={() => openLegal('https://kjappapp.no/vilkar')}>vilkår</Text> og <Text style={{ textDecorationLine: 'underline', color: colors.text }} onPress={() => openLegal('https://kjappapp.no/personvern')}>personvernerklæring</Text>.</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: 8 }}><View style={{ flex: 1, height: 1, backgroundColor: colors.line }} /><Text style={v10.caption}>eller</Text><View style={{ flex: 1, height: 1, backgroundColor: colors.line }} /></View>
+      <View style={{ gap: 8 }}>{Platform.OS === 'ios' && nativeConfig?.apple_enabled ? <AppleSignInButton loading={appleLoading} disabled={busy && !appleLoading} onPress={appleSignIn} /> : null}{googleReady ? <V10Action kind="soft" height={52} icon="google" label="Fortsett med Google" busy={gLoading} disabled={busy && !gLoading} onPress={() => void googleSignIn()} testID="login-google" /> : null}<V10Action kind="ghost" small label={mode === 'phone' ? 'Logg inn med e-post' : 'Logg inn med mobilnummer'} disabled={busy} onPress={() => { setMode(mode === 'phone' ? 'password' : 'phone'); setError(''); }} testID="login-switch-method" /></View>
+      <View style={{ marginTop: 0 }}><V10Action kind="ghost" small label="Ny hos SNAR? Opprett konto" onPress={() => router.push('/register')} disabled={busy} testID="login-to-register" /></View>
+      <Text style={[v10.caption, { marginTop: 'auto', paddingTop: 8, textAlign: 'center', lineHeight: 17 }]}>Ved å fortsette godtar du SNARs <Text style={{ textDecorationLine: 'underline', color: colors.text }} onPress={() => openLegal('https://kjappapp.no/vilkar')}>vilkår</Text> og <Text style={{ textDecorationLine: 'underline', color: colors.text }} onPress={() => openLegal('https://kjappapp.no/personvern')}>personvernerklæring</Text>.</Text>
     </ScrollView>
   </KeyboardAvoidingView>;
 }
