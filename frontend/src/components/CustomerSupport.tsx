@@ -118,9 +118,9 @@ export function CustomerSupport({ onBack, initialMessage = '', tripId, category 
 const useStyles = makeStyles(colors => ({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   chip: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.lineStrong },
-  message: { maxWidth: '82%', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10 },
+  message: { maxWidth: '86%', borderRadius: 21, paddingHorizontal: 16, paddingVertical: 13 },
   assistant: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderBottomLeftRadius: 6 },
-  messageText: { fontSize: 14, lineHeight: 19.25, color: colors.text },
+  messageText: { fontSize: 16, lineHeight: 23, color: colors.text },
   composer: { paddingHorizontal: 20, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.line, backgroundColor: colors.surface },
   input: { flex: 1, minWidth: 0, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 12, fontSize: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.lineStrong, color: colors.text },
   send: { backgroundColor: colors.accent, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },

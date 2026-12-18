@@ -1,89 +1,144 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Modal, PanResponder, Pressable, View, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
-import { Text } from './Typography';
-import { colors, useColorTheme } from '@/src/theme';
+import { colors, font, useColorTheme } from '@/src/theme';
 import { useReducedMotion } from './Motion';
-import { turn } from '@/src/lib/vehicleComparison';
+import { Text } from './Typography';
 import { V10CategoryImage } from './V10CategoryImage';
+import { studioCell, studioFrame, type StudioKind } from '@/src/lib/studioFrames';
 
-const sheets = {
-  'ai-first': require('../../assets/vehicles/studio/snar.webp'),
-  premium: require('../../assets/vehicles/studio/premium.webp'),
-  suv: require('../../assets/vehicles/studio/suv.webp'),
-  trygg: require('../../assets/vehicles/studio/xl.webp'),
+const art: Record<StudioKind, number> = {
+  'ai-first': require('../../assets/vehicles/showroom/snar.webp'),
+  premium: require('../../assets/vehicles/showroom/premium.webp'),
+  suv: require('../../assets/vehicles/showroom/suv.webp'),
+  trygg: require('../../assets/vehicles/showroom/xl.webp'),
 };
-type Kind = keyof typeof sheets;
 
-// Six approach frames followed by a full 24-view turntable, all rendered locally.
-function Frame({ kind, width, frame }: { kind: Kind; width: number; frame: number }) {
-  const [failed, setFailed] = useState(false);
-  const height = Math.round(width * 140 / 240);
-  if (failed) return <V10CategoryImage kind={kind} selected={false} />;
-  return <View pointerEvents="none" style={{ width, height, overflow: 'hidden' }}>
-    <Image source={sheets[kind]} contentFit="fill" transition={0} onError={() => setFailed(true)}
-      allowDownscaling={false} style={{ position:'absolute', width: width * 6, height: height * 5,
-        left: -(frame % 6) * width, top: -Math.floor(frame / 6) * height }} />
+type Props = { kind: StudioKind; title: string; compact?: boolean };
+
+// Unmount the large image when another route covers the screen.
+export function VehicleStudio(props: Props) {
+  const [focused, setFocused] = useState(false);
+  const [active, setActive] = useState(AppState.currentState === 'active');
+  useFocusEffect(useCallback(() => {
+    setFocused(true);
+    return () => setFocused(false);
+  }, []));
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => setActive(state === 'active'));
+    return () => sub.remove();
+  }, []);
+  const { height } = useWindowDimensions();
+  const maxWidth = props.compact ? Math.min(288, height * 0.32) : Math.min(490, height * 0.4);
+  return <View style={[styles.viewport, { maxWidth }]}>
+    {focused && active && <Turntable {...props} />}
   </View>;
 }
 
-export function RideArt({ kind, selected }: { kind: Kind; selected: boolean }) {
+function Turntable({ kind, title }: Props) {
   const reduced = useReducedMotion();
-  const [frame, setFrame] = useState(selected && reduced ? 6 : 0);
+  const [width, setWidth] = useState(0);
+  const [angle, setAngle] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [loaded, setLoaded] = useState<StudioKind | null>(null);
+  const [failure, setFailure] = useState<StudioKind | null>(null);
+  const current = useRef(0), origin = useRef(0), dragging = useRef(false);
+  const ready = loaded === kind && failure !== kind;
+  const rotate = useCallback((n: number) => {
+    current.current = studioFrame(n);
+    setAngle(current.current);
+  }, []);
   useEffect(() => {
-    if (!selected || reduced) { setFrame(selected ? 6 : 0); return; }
-    let start = -1, id = 0;
-    const tick = (now: number) => {
-      if (start < 0) start = now;
-      const n = Math.min(6, Math.floor((now - start) / 45));
-      setFrame(n);
-      if (n < 6) id = requestAnimationFrame(tick);
-    };
-    id = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(id);
-  }, [selected, reduced, kind]);
-  return <View style={{ width: 92, height: 60, justifyContent:'center' }}>
-    <View style={{ position:'absolute', left: 10, bottom: 7, width: 68 + frame, height: 8,
-      borderRadius: 30, backgroundColor: selected ? colors.accent : '#000', opacity: .10 + frame * .015 }} />
-    <View style={{ transform:[{ translateX: frame * .75 }, { scale: 1 + frame * .016 }] }}>
-      <Frame kind={kind} width={87} frame={frame} />
+    rotate(0);
+    dragging.current = false;
+    setFailure(null);
+  }, [kind, rotate]);
+  useEffect(() => {
+    if (!ready || reduced || paused) return;
+    const timer = setInterval(() => {
+      if (!dragging.current) rotate(current.current + 1);
+    }, 125);
+    return () => clearInterval(timer);
+  }, [ready, paused, reduced, rotate]);
+  const pan = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy) * 1.35,
+    onPanResponderGrant: () => { origin.current = current.current; dragging.current = true; },
+    onPanResponderMove: (_, g) => rotate(origin.current + 64 * g.dx / Math.max(1, width)),
+    onPanResponderRelease: () => { dragging.current = false; },
+    onPanResponderTerminate: () => { dragging.current = false; },
+  }), [width, rotate]);
+  const { col, row } = studioCell(angle);
+  const h = width * 285 / 384;
+  const step = (n: number) => { setPaused(true); rotate(current.current + n); };
+  return <View onLayout={e => setWidth(e.nativeEvent.layout.width)} style={StyleSheet.absoluteFill}>
+    {!ready && <View style={styles.placeholder}><V10CategoryImage kind={kind} selected={false}/></View>}
+    <View style={StyleSheet.absoluteFill} {...pan.panHandlers} testID="vehicle-spin"
+      accessible accessibilityRole="adjustable" accessibilityLabel={`Roter ${title}, illustrasjon av biltype`}
+      accessibilityValue={{ min: 0, max: 63, now: angle, text: `${Math.round(angle * 360 / 64)} grader` }}
+      accessibilityActions={[{name:'increment'}, {name:'decrement'}]}
+      onAccessibilityAction={e => step(e.nativeEvent.actionName === 'increment' ? 4 : -4)}>
+      {width > 0 && failure !== kind && <Image key={kind} source={art[kind]} accessible={false}
+        transition={0} cachePolicy="disk" contentFit="fill" allowDownscaling={false}
+        onLoad={() => setLoaded(kind)} onError={() => setFailure(kind)}
+        style={{ position:'absolute', width:width*8, height:h*8, left:-col*width, top:-row*h }} />}
+    </View>
+    {ready && <View style={styles.controls} pointerEvents="box-none">
+      <Pressable style={styles.key} accessibilityRole="button" accessibilityLabel="Roter til venstre"
+        onPress={() => step(-4)}><Text style={styles.controlText}>←</Text></Pressable>
+      <Pressable style={styles.key} disabled={reduced} testID="vehicle-turntable"
+        accessibilityRole="button" accessibilityLabel={reduced ? 'Manuell rotasjon' : paused ? 'Start rotasjon' : 'Sett rotasjon på pause'}
+        onPress={() => setPaused(v => !v)}>
+        <Text style={styles.controlText}>{reduced ? 'Dra' : paused ? 'Spill av' : 'Pause'} · 360°</Text>
+      </Pressable>
+      <Pressable style={styles.key} accessibilityRole="button" accessibilityLabel="Roter til høyre"
+        onPress={() => step(4)}><Text style={styles.controlText}>→</Text></Pressable>
+    </View>}
+  </View>;
+}
+
+type Item = { type: StudioKind; name: string; price: string; disabled: boolean; details: string };
+export function StudioPicker({ items, selected, onSelect }: {
+  items: Item[]; selected: string; onSelect: (type: StudioKind) => void;
+}) {
+  useColorTheme();
+  const active = items.find(item => item.type === selected);
+  return <View style={{ gap: 10 }}>
+    {active && <>
+      <VehicleStudio kind={active.type} title={active.name}/>
+      <View style={styles.summary}>
+        <Text style={{ fontFamily:font.bold, fontSize:28, color:colors.text, letterSpacing:-1 }}>{active.name}</Text>
+        <Text accessibilityLiveRegion="polite" style={{ fontFamily:font.bold, fontSize:23, color:colors.text, fontVariant:['tabular-nums'] }}>{active.price}</Text>
+      </View>
+      {!!active.details && <Text style={{ fontSize:14,color:colors.textSecondary }}>{active.details}</Text>}
+    </>}
+    <View accessibilityRole="radiogroup" style={styles.choices}>
+      {items.map(item => {
+        const checked = item.type === selected;
+        return <Pressable key={item.type} testID={`vehicle-${item.type}`} accessibilityRole="radio"
+          accessibilityState={{ checked, disabled:item.disabled }} disabled={item.disabled}
+          accessibilityLabel={`${item.name}, ${item.price}, ${item.details}`}
+          onPress={() => { if (!checked && !item.disabled) onSelect(item.type); }}
+          style={[styles.choice, {backgroundColor:checked ? colors.accentSoft : colors.cardSubtle,
+            borderColor:checked ? colors.accent : colors.lineStrong, flexGrow:item.type === 'premium' ? 1.6 : 1 }]}>
+          <Text style={{fontFamily:font.semibold,fontSize:14,textAlign:'center',color:colors.text}}>
+            {item.type==='trygg'?'XL':item.name}
+          </Text>
+          <Text style={{fontSize:13,textAlign:'center',color:colors.textSecondary}}>{item.price}</Text>
+          {checked && <View style={[styles.selected,{backgroundColor:colors.accent}]}/>}
+        </Pressable>;
+      })}
     </View>
   </View>;
 }
-
-export function VehicleStudio({ kind, title }: { kind: Kind; title: string }) {
-  useColorTheme();
-  const [visible, setVisible] = useState(false);
-  const [angle, setAngle] = useState(0);
-  const current = useRef(0), start = useRef(0);
-  const { width, height } = useWindowDimensions();
-  const rotate = (n: number) => { current.current = turn(n); setAngle(current.current); };
-  const pan = useRef(PanResponder.create({
-    onMoveShouldSetPanResponder: (_,g) => Math.abs(g.dx) > 5 && Math.abs(g.dx) > Math.abs(g.dy),
-    onPanResponderGrant: () => { start.current = current.current; },
-    onPanResponderMove: (_,g) => rotate(start.current + Math.round(g.dx / 12)),
-  })).current;
-  const button = { paddingHorizontal: 14, minHeight: 46, justifyContent: 'center' as const,
-    borderRadius: 16, backgroundColor: colors.accentSoft };
-  return <>
-    <Pressable accessibilityRole="button" accessibilityLabel={'Se ' + title + ' i 360 grader'}
-      testID="vehicle-turntable" onPress={() => { rotate(0); setVisible(true); }} style={button}>
-      <Text style={{ color: colors.text, fontWeight: '600' }}>Se i 360°</Text>
-    </Pressable>
-    {visible && <Modal transparent animationType="none" onRequestClose={() => setVisible(false)}>
-      <View accessibilityViewIsModal style={{ flex:1, justifyContent:'center', alignItems:'center', backgroundColor:'#030913df' }}>
-        <View style={{ borderRadius:24, padding:16, alignItems:'center', backgroundColor:colors.surface, maxWidth:'96%' }}>
-          <Text style={{ color: colors.text, fontSize:20, fontWeight:'600' }}>{title}</Text>
-          <View {...pan.panHandlers} testID="vehicle-spin"><Frame kind={kind} frame={6 + angle}
-            width={Math.floor(Math.min(width - 60, 510, Math.max(130,(height - 200)*1.65)))} /></View>
-          <Text style={{ color: colors.textSecondary, fontSize:12 }}>Dra for å rotere · Illustrasjon av biltype</Text>
-          <View style={{ flexDirection:'row', gap:12, marginTop:14 }}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Roter mot venstre" style={button} onPress={() => rotate(angle-1)}><Text style={{color:colors.text}}>←</Text></Pressable>
-            <Pressable accessibilityRole="button" style={button} onPress={() => setVisible(false)}><Text style={{color:colors.text}}>Lukk</Text></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Roter mot høyre" style={button} onPress={() => rotate(angle+1)}><Text style={{color:colors.text}}>→</Text></Pressable>
-          </View>
-        </View>
-      </View>
-    </Modal>}
-  </>;
-}
+const styles = StyleSheet.create({
+  viewport: { alignSelf:'center', width:'100%', overflow:'hidden', aspectRatio:384/285, backgroundColor:'#08080a', borderRadius:22 },
+  placeholder: { position:'absolute', left:0, top:0, right:0, bottom:0, alignItems:'center', justifyContent:'center' },
+  controls: { position:'absolute', top:0, right:0, flexDirection:'row', alignItems:'center' },
+  key: { minWidth:44, minHeight:44, alignItems:'center', justifyContent:'center' },
+  controlText: { color:'#fff', fontFamily:font.semibold, fontSize:13, backgroundColor:'rgba(8,8,10,0.86)', padding:5, borderRadius:12 },
+  summary:{ flexDirection:'row', justifyContent:'space-between', flexWrap:'wrap', gap:6, alignItems:'baseline' },
+  choices:{ flexDirection:'row', gap:5, flexWrap:'wrap' },
+  choice:{ minWidth:62, flexBasis:'auto', minHeight:66, borderRadius:16, borderWidth:1.5, padding:6, gap:3, justifyContent:'center' },
+  selected:{ width:18, height:3, alignSelf:'center', borderRadius:2 },
+});

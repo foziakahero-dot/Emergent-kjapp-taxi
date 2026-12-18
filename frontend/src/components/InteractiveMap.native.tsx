@@ -101,7 +101,7 @@ export function InteractiveMap({
   testID?: string;
   interactive?: boolean;
 }) {
-  useColorTheme();
+  const mapAppearance = useColorTheme();
   const cameraRef = useRef<any>(null);
   const zoomRef = useRef(15);
   const [ready, setReady] = useState(false);
@@ -309,7 +309,7 @@ export function InteractiveMap({
           id="basemap"
           existing
           config={{
-            lightPreset: 'day',
+            lightPreset: mapAppearance.effective === 'dark' ? 'night' : 'day',
             theme: 'default',
             showHdRoads: true,
             show3dObjects: true,

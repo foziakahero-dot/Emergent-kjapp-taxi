@@ -96,7 +96,7 @@ export function MapboxInteractiveMap({
   focusRevision = 0,
   contentInsets,
 }: Props) {
-  useColorTheme();
+  const mapAppearance = useColorTheme();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = cars.find(car => car.id === selectedId);
   useEffect(() => { if (selectedId && !selected) setSelectedId(null); }, [selectedId, selected]);
@@ -248,7 +248,7 @@ export function MapboxInteractiveMap({
           id="basemap"
           existing
           config={{
-            lightPreset: 'day',
+            lightPreset: mapAppearance.effective === 'dark' ? 'night' : 'day',
             theme: 'monochrome',
             show3dObjects: true,
             show3dBuildings: true,

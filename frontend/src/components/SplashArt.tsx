@@ -10,7 +10,7 @@ const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 export function SplashBackground({ inverse = false }: { inverse?: boolean }) {
   useColorTheme();
-  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: inverse ? '#0B1A2C' : colors.bg }]} />;
+  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: inverse ? '#08080A' : colors.bg }]} />;
 }
 
 /** One light traces the original chevrons; it never represents loading progress. */

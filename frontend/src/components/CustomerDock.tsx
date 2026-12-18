@@ -19,8 +19,8 @@ export function CustomerDock({ items, active, onSelect, onLongPress, target }: P
   useColorTheme();
   const insets = useSafeAreaInsets();
   return <View testID="customer-dock" style={{ position: 'absolute', left: 16, right: 16,
-    bottom: dockBottom(insets.bottom), borderRadius: 28, boxShadow: colors.elevation2, zIndex: 40 }}>
-    <View style={{ minHeight: 72, borderRadius: 28, overflow: 'hidden', borderWidth: 1,
+    bottom: dockBottom(insets.bottom), borderRadius: 30, boxShadow: colors.elevation2, zIndex: 40 }}>
+    <View style={{ minHeight: 68, borderRadius: 30, overflow: 'hidden', borderWidth: 1,
       borderColor: colors.glassLine, padding: 6, flexDirection: 'row', gap: 6, alignItems: 'stretch' }}>
       <Glass target={target} />
       {items.map(item => <CustomerTab key={item.id} item={item} selected={item.id === active}
@@ -50,11 +50,11 @@ function CustomerTab({ item, selected, onPress, onLongPress }: {
       alignItems: 'center', justifyContent: 'center', gap: 3, paddingVertical: 5,
       opacity: pressed ? .72 : 1 })}>
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, {
-      borderRadius: 22, backgroundColor: colors.accentSoft, opacity: progress,
+      borderRadius: 22, backgroundColor: colors.cardSubtle, opacity: progress,
     }]} />
     <V10Icon name={item.icon} size={23} color={selected ? colors.accent : colors.textSecondary} />
     <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={{ fontSize: 12, lineHeight: 16,
-      fontFamily: selected ? font.semibold : font.medium, color: selected ? colors.text : colors.textSecondary }}>{item.label}</Text>
+      fontFamily: selected ? font.semibold : font.medium, color: selected ? colors.accent : colors.textSecondary }}>{item.label}</Text>
     <Animated.View testID={selected ? `dock-active-${item.id}` : undefined} pointerEvents="none"
       style={{ position: 'absolute', bottom: 0, height: 3, width: 22, borderRadius: 2,
         backgroundColor: colors.accent, opacity: progress,

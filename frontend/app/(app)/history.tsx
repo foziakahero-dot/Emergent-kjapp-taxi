@@ -107,7 +107,7 @@ export default function History() {
     && typeof live.eta_min === 'number' && Number.isFinite(live.eta_min) && live.eta_min > 0 ? Math.ceil(live.eta_min) : null;
   const groups = [{ title: 'Denne uken', trips: past.filter(trip => thisOsloWeek(trip.created_at)) }, { title: 'Tidligere', trips: past.filter(trip => !(thisOsloWeek(trip.created_at))) }].filter(group => group.trips.length);
   return <V10Screen dock testID="customer-activity-screen"><V10Entrance>
-    <Text style={{ color: colors.text, fontFamily: font.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -.96, marginTop: 8, marginBottom: 20 }}>Aktivitet</Text>
+    <Text style={{ color: colors.text, fontFamily: font.bold, fontSize: 32, lineHeight: 38, letterSpacing: -.96, marginTop: 8, marginBottom: 20 }}>Mine turer</Text>
     {live && !active.isError ? <V10Group style={{ padding: 16, gap: 12 }}>
       <Pressable accessibilityRole="button" testID="history-active-trip" onPress={() => router.push(`/booking/${liveId}`)}
         style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 }}>

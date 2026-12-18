@@ -17,7 +17,8 @@ import { V10Action, v10 } from '@/src/components/V10UI';
 import { GooglePaySetupButton } from './GooglePaySetupButton';
 import { AvailableDriverList } from './AvailableDriverList';
 import { MapCarData } from '@/src/lib/liveCars';
-import { RideArt, VehicleStudio } from './VehicleStudio';
+import { StudioPicker } from './VehicleStudio';
+import { V10CategoryImage } from './V10CategoryImage';
 import { badges } from '@/src/lib/vehicleComparison';
 import * as Haptics from 'expo-haptics';
 import { useReducedMotion } from '@/src/components/Motion';
@@ -54,7 +55,8 @@ export function CustomerBookingView(p: Props) {
   const insets = useSafeAreaInsets();
   const [homeHeight, setHomeHeight] = useState(500);
   const vehicleName = vehicleNames[p.vehicle] || 'SNAR';
-  const chosen = vehicleChoices.find(c => c.type === p.vehicle);
+  const reduced = useReducedMotion();
+  const [compare, setCompare] = useState(false);
   const highlights = badges(vehicleChoices.map(c => c.type), p.estimate?.options, p.pickupOptions, p.quoteFresh !== false);
   const pickupOption = p.pickupOptions?.[p.vehicle];
   const pickupSummary = pickupOption ? pickupEstimate(pickupOption)
@@ -71,7 +73,7 @@ export function CustomerBookingView(p: Props) {
     <V10Action testID="home-enable-location" label={p.locationActionLabel || 'Gi tilgang til posisjon'} icon="locate" busy={p.locationBusy} onPress={p.onLocate} />
     <V10Action kind="ghost" small testID={p.destination ? 'route-manual-pickup' : 'home-location-required'} label="Skriv inn hentested" onPress={() => p.onSearch('pickup')} />
   </View>;
-  const sheet = (children: React.ReactNode, home = false) => <SheetFrame key={home ? 'home' : p.reviewing ? 'confirm' : p.stage} style={{ maxHeight: home ? '42%' : '70%' }}><ScrollView testID={p.reviewing ? 'booking-review-screen' : p.destination ? 'home-ride-sheet' : 'home-browse-sheet'}
+  const sheet = (children: React.ReactNode, home = false) => <SheetFrame key={home ? 'home' : p.reviewing ? 'confirm' : p.stage} style={{ maxHeight: home ? '52%' : p.stage === 'vehicles' && !p.reviewing ? '82%' : '70%' }}><ScrollView testID={p.reviewing ? 'booking-review-screen' : p.destination ? 'home-ride-sheet' : 'home-browse-sheet'}
     style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
     onLayout={event => { p.onHeight(event.nativeEvent.layout.height); if (home) setHomeHeight(event.nativeEvent.layout.height); }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: home ? Math.max(108, insets.bottom + 74) : Math.max(34, insets.bottom) }}>
     <Pressable testID="home-search-toggle" accessibilityRole="button" accessibilityLabel="Minimer til kart" disabled={!p.onMinimize} onPress={p.onMinimize} hitSlop={8}><SheetHandle /></Pressable>{children}</ScrollView></SheetFrame>;
@@ -79,12 +81,15 @@ export function CustomerBookingView(p: Props) {
   const error = p.error ? <Text accessibilityRole="alert" testID="home-error" style={[v10.secondary, { color: colors.danger, marginVertical: 12 }]}>{p.error}</Text> : null;
   if (!p.destination) return <>
     <V10Entrance testID="home-header" style={{ position: 'absolute', top: Math.max(58, insets.top + 10), left: 20, right: 20, flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
-      <Pressable onPress={p.onProfile} accessibilityRole="button" accessibilityLabel="Åpne profilen" style={styles.identity}><V10Glass target={p.mapBlurTarget} /><V10CustomerAvatar initials={p.initials} version={p.avatarVersion} /><Text style={[v10.secondary, { color: colors.text, flexShrink: 1 }]} numberOfLines={1}>{p.firstName ? `Hei, ${p.firstName.charAt(0).toLocaleUpperCase('nb-NO')}${p.firstName.slice(1)}` : 'Min konto'}</Text></Pressable>
+      <Pressable onPress={p.onProfile} accessibilityRole="button" accessibilityLabel="Åpne profilen" style={styles.identity}><V10Glass target={p.mapBlurTarget} /><V10CustomerAvatar initials={p.initials} version={p.avatarVersion} /><Text style={[v10.secondary, { color: colors.text, flexShrink: 1 }]} numberOfLines={1}>Min konto</Text></Pressable>
       <Tool id="home-notifications" icon="bell" label="Varsler" onPress={p.onNotifications || p.onProfile} target={p.mapBlurTarget} />
     </V10Entrance>
     {p.locationReady ? <View style={{ position: 'absolute', right: 20, bottom: homeHeight + 20, gap: 8 }}><Tool id="home-recenter" icon="locate" label="Min posisjon" onPress={p.onLocate} target={p.mapBlurTarget} /></View> : null}
     {sheet(<>
-      <Pressable testID="home-where-to" accessibilityRole="button" accessibilityLabel="Søk etter reisemål" onPress={() => p.onSearch('dropoff')} style={styles.search}><V10Icon name="search" /><Text style={[v10.body, { flex: 1, fontSize: 18 }]}>Hvor skal du?</Text><Pressable testID="home-schedule" accessibilityRole="button" accessibilityLabel="Velg hentetid" disabled={!p.onSchedule} onPress={event => { event.stopPropagation(); p.onSchedule?.(); }} style={styles.now}><V10Icon name="clock" size={16} /><Text style={v10.caption}>Nå</Text></Pressable></Pressable>
+      <Text style={[v10.title, { marginBottom: 15 }]} numberOfLines={2}>
+        {p.firstName ? `Hei, ${p.firstName}!` : 'Klar for en tur?'}
+      </Text>
+      <Pressable testID="home-where-to" accessibilityRole="button" accessibilityLabel="Søk etter reisemål" onPress={() => p.onSearch('dropoff')} style={styles.search}><V10Icon name="search" color={colors.onInverse} /><Text style={[v10.body, { flex: 1, fontSize: 18, fontFamily: font.semibold, color: colors.onInverse }]}>Hvor skal du?</Text><Pressable testID="home-schedule" accessibilityRole="button" accessibilityLabel="Velg hentetid" disabled={!p.onSchedule} onPress={event => { event.stopPropagation(); p.onSchedule?.(); }} style={styles.now}><V10Icon name="clock" size={16} /><Text style={v10.caption}>Nå</Text></Pressable></Pressable>
       {!p.locationReady ? locationActions : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 12 }}>
         {p.places.map((place, i) => <Pressable key={place.id || `${place.name}-${i}`} testID={`quick-${place.label || i}`} onPress={() => p.onPlace(place)} accessibilityRole="button" style={styles.chip}><V10Icon name={place.label === 'Hjem' ? 'home' : place.label === 'Jobb' ? 'work' : place.icon === 'clock' ? 'clock' : 'destination'} size={18} /><Text style={v10.secondary} numberOfLines={1}>{place.label || place.name}</Text></Pressable>)}
@@ -107,18 +112,49 @@ export function CustomerBookingView(p: Props) {
       {p.travelDetails}
       {!p.locationReady ? locationActions : null}
       {error}<View style={{ flexDirection: 'row', gap: 8 }}><View style={{ width: 56 }}><Pressable testID="route-adjust-pickup" accessibilityRole="button" accessibilityLabel="Juster hentested" onPress={() => p.onSearch('pickup')} style={{ height: 56, borderRadius: 16, backgroundColor: colors.cardSubtle, alignItems: 'center', justifyContent: 'center' }}><V10Icon name="pickup" /></Pressable></View><View style={{ flex: 1 }}><V10Action testID="route-choose-vehicle" label="Velg bil" disabled={!p.canReview} onPress={() => p.onStage('vehicles')} /></View></View>
-    </> : p.stage === 'vehicles' ? <><View style={{flexDirection:'row', alignItems:'center', justifyContent:'space-between', marginBottom:6}}>
+    </> : p.stage === 'vehicles' ? <><View style={{flexDirection:'row', flexWrap:'wrap', alignItems:'center', justifyContent:'space-between', gap:6, marginBottom:6}}>
         <Text style={v10.title}>Velg bil</Text>
-        {chosen && <VehicleStudio key={chosen.type} kind={chosen.type} title={chosen.name} />}
+        <Pressable testID="vehicle-compare-toggle" accessibilityRole="button"
+          onPress={() => setCompare(v => !v)} style={styles.compare}>
+          <Text style={v10.body}>{compare ? 'Vis 360°' : 'Sammenlign'}</Text>
+        </Pressable>
       </View>
-      <Text testID="booking-price-updates" accessibilityLiveRegion="polite" style={[v10.caption, { marginBottom: 10 }]}>{p.quoteFresh === false ? 'Henter ny pris …' : 'Du ser prisen før du bekrefter turen.'}</Text>
-      <View style={{ gap: 6 }}>{vehicleChoices.map(choice => <VehicleChoice key={choice.type} choice={choice} tags={highlights[choice.type] || []} selected={p.vehicle === choice.type} fresh={p.quoteFresh !== false}
+      <Text testID="booking-price-updates" accessibilityLiveRegion="polite" style={[v10.caption, { marginBottom: 10 }]}>
+        {p.quoteFresh === false ? 'Henter ny pris …' : compare ? 'Sammenlign pris og kapasitet' : 'Dra for å rotere · Illustrasjon av biltype'}
+      </Text>
+      {compare ? <View style={{ gap: 6 }}>{vehicleChoices.map(choice => <VehicleChoice key={choice.type} choice={choice} tags={highlights[choice.type] || []} selected={p.vehicle === choice.type} fresh={p.quoteFresh !== false && !p.busy}
         option={p.estimate?.options?.find((option: any) => option.vehicle_type === choice.type)}
         pickup={p.pickupOptions ? p.pickupOptions[choice.type] ?? null : undefined} onSelect={p.onVehicle} />)}</View>
+        : <StudioPicker selected={p.vehicle} onSelect={type => {
+            if (p.busy || p.quoteFresh === false) return;
+            p.onVehicle(type);
+            if (!reduced && Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => {});
+          }} items={vehicleChoices.map(choice => {
+            const option = p.estimate?.options?.find((o: any) => o.vehicle_type === choice.type);
+            const valid = validVehiclePrice(option?.price);
+            const fresh = p.quoteFresh !== false;
+            const eta = p.pickupOptions?.[choice.type]?.eta_min;
+            const details = [
+              typeof eta === 'number' && Number.isFinite(eta) && eta > 0 ? `Ca. ${eta} min` : null,
+              Number.isInteger(option?.passenger_seats) && option.passenger_seats > 0 ? `${option.passenger_seats} seter` : null,
+              Number.isInteger(option?.luggage_capacity) && option.luggage_capacity >= 0 ? `${option.luggage_capacity} kolli` : null,
+              ...(highlights[choice.type] || []),
+            ].filter(Boolean).join(' · ');
+            return { type:choice.type, name:choice.name, disabled:p.busy || !valid || !fresh,
+              price: !fresh ? 'Oppdaterer' : valid ? kr(option.price) : 'Utilgjengelig', details:valid && fresh ? details : '' };
+          })} />}
+      <Pressable accessibilityRole="button" accessibilityLabel="Vis reiseruten" onPress={() => p.onStage('route')} style={styles.routeCard}>
+        <V10Icon name="destination" color={colors.accent} />
+        <View style={{ flex:1 }}>
+          <Text style={v10.body} numberOfLines={2}>{p.pickup} → {p.destination.name}</Text>
+          <Text style={v10.caption}>{finiteMetric(p.estimate?.duration_min,'min')} · {finiteMetric(p.estimate?.distance_km,'km')}</Text>
+        </View>
+        <V10Icon name="chevR" size={18}/>
+      </Pressable>
       <View style={{ marginTop: 12 }}>{pickupStatus}{priceDetails}</View>
       {p.availableDrivers?.some(car => car.type === p.vehicle) ? <AvailableDriverList cars={p.availableDrivers.filter(car => car.type === p.vehicle)} point={p.driverPosition} /> : null}
       <Pressable testID="booking-payment-row" accessibilityRole="button" accessibilityLabel={`Endre betaling. ${paymentLabel(p.payment)}`} onPress={() => p.onStage('payment')} style={{ flexDirection: 'row', gap: 12, alignItems: 'center', minHeight: 54, paddingHorizontal: 14, paddingVertical: 12, marginVertical: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surface }}><V10Icon name={p.payment?.type === 'cash' ? 'cash' : 'payment'} size={22} /><Text style={[v10.body, { flex: 1 }]}>{!p.payment && p.cashEnabled ? 'Velg betalingsmåte' : paymentLabel(p.payment)}</Text><Text style={v10.caption}>Endre</Text><V10Icon name="chevR" size={18} color={colors.textMuted} /></Pressable>
-      {error}<V10Action testID="booking-review" label={p.quoteFresh === false ? 'Henter ny pris …' : validVehiclePrice(p.price) ? `Se over ${vehicleName} · ${kr(p.price)}` : 'Velg en tilgjengelig bil'} disabled={!p.canReview} onPress={() => p.onReview(true)} />
+      {error}<V10Action testID="booking-review" label={p.quoteFresh === false ? 'Henter ny pris …' : validVehiclePrice(p.price) ? `Se over ${vehicleName} · ${kr(p.price)}` : 'Velg en tilgjengelig bil'} disabled={!p.canReview || p.busy || p.quoteFresh === false || !validVehiclePrice(p.price)} onPress={() => p.onReview(true)} />
     </> : <><Text style={[v10.heading, { marginBottom: 14 }]}>Betal med</Text>
       <View style={{ borderRadius: 22, overflow: 'hidden', backgroundColor: colors.cardSubtle }}>
         {Platform.OS === 'ios' ? p.wallet?.kind === 'apple' ? <View style={{ padding: 12, gap: 8 }}><Text style={v10.caption}>SNAR reserverer avtalt beløp ved bestilling og trekker det endelige turbeløpet etter turen.</Text><ApplePaySetupButton onPress={() => p.onWallet?.()} disabled={p.busy || !p.onWallet} testID="booking-pay-apple" /></View> : <PaymentChoice id="apple" icon="apple" title="Apple Pay" subtitle="Ikke tilgjengelig på denne enheten" disabled onPress={() => {}} /> : null}
@@ -180,7 +216,7 @@ function VehicleChoice({ choice, option, selected, fresh, pickup, onSelect, tags
     } }} style={[styles.vehicle, selected && { minHeight: 94 }, disabled && { opacity: .5 }]}>
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 18, borderWidth: 1.5,
       opacity: progress, borderColor: colors.accent, backgroundColor: colors.accentSoft }]} />
-    <RideArt kind={choice.type} selected={selected} />
+    <V10CategoryImage kind={choice.type} selected={selected} />
     <View style={{ flex:1, minWidth:0, gap:3 }}>
       <Text style={[v10.body,{ fontFamily:font.semibold }]}>{choice.name}</Text>
       <Text style={v10.caption}>{!fresh ? 'Henter ny pris …' : !supported ? 'Ikke tilgjengelig' : shortEta || choice.note}</Text>
@@ -223,12 +259,14 @@ function Metric({ label, value }: { label: string; value: string }) {
 function Info({ title, value, onPress }: { title: string; value: string; onPress?: () => void }) {
   useColorTheme(); const content = <><Text style={v10.caption}>{title}</Text><Text style={v10.body}>{value}</Text></>; return onPress ? <Pressable onPress={onPress} testID="booking-payment-row" style={styles.info}>{content}</Pressable> : <View style={styles.info}>{content}</View>; }
 const styles = themedStyles(() => StyleSheet.create({
+  compare: { minHeight:44, paddingHorizontal:14, justifyContent:'center', borderRadius:22, backgroundColor:colors.cardSubtle },
+  routeCard: { marginTop:14, borderRadius:18, backgroundColor:colors.cardSubtle, flexDirection:'row', alignItems:'center', gap:12, padding:14 },
   tool: { width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent', boxShadow: colors.elevation2, overflow: 'hidden' },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 6, paddingRight: 14, paddingVertical: 6, borderRadius: 16, backgroundColor: 'transparent', flexShrink: 1, overflow: 'hidden', boxShadow: colors.elevation2 },
   avatar: { width: 32, height: 32, borderRadius: 11, backgroundColor: colors.cardSubtle, alignItems: 'center', justifyContent: 'center' },
-  search: { height: 60, borderRadius: 16, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.cardSubtle, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  now: { height: 34, borderRadius: 12, backgroundColor: colors.surface, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  chip: { minHeight: 44, borderRadius: 12, backgroundColor: colors.cardSubtle, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 190 },
+  search: { minHeight: 60, borderRadius: 30, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surfaceInverse, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  now: { minHeight: 42, borderRadius: 21, backgroundColor: colors.surface, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  chip: { minHeight: 44, borderRadius: 22, backgroundColor: colors.cardSubtle, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 190 },
   metrics: { flexDirection: 'row', gap: 24, marginVertical: 20, paddingVertical: 16, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line },
   info: { flex: 1, padding: 14, borderRadius: 16, backgroundColor: colors.cardSubtle, gap: 2 },
   vehicle: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 82, paddingVertical: 10, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, borderRadius: 18, overflow: 'hidden' },

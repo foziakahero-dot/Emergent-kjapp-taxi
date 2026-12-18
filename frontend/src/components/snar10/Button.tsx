@@ -11,14 +11,14 @@ export function Button({ label, onPress, kind = 'primary', small = false, disabl
 }) {
   useColorTheme();
   const color = textColor ?? (kind === 'primary' || kind === 'danger' ? colors.accentOn : kind === 'ink' ? colors.onInverse : kind === 'ghost' ? colors.textSecondary : colors.text);
-  const backgroundColor = { primary: colors.accent, danger: colors.danger, ink: colors.surfaceInverse, soft: colors.cardSubtle, ghost: 'transparent' }[kind];
+  const backgroundColor = { primary: '#D60925', danger: colors.danger, ink: colors.surfaceInverse, soft: colors.cardSubtle, ghost: 'transparent' }[kind];
   return <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled: !!disabled || !!busy, busy: !!busy }}
     disabled={disabled || busy} onPress={onPress} style={({ pressed }) => [{ minHeight: height ?? (small ? 44 : kind === 'ghost' ? 48 : 56),
-      borderRadius: small ? 12 : 16, paddingHorizontal: 16, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center',
-      backgroundColor, opacity: disabled ? .5 : 1, boxShadow: kind === 'primary' ? `0 6px 20px -10px ${colors.accent}` : undefined,
+      borderRadius: small ? 18 : 28, paddingHorizontal: 16, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center',
+      backgroundColor, opacity: disabled ? .54 : pressed ? .88 : 1, boxShadow: kind === 'primary' ? `0 6px 20px -10px ${colors.accent}` : undefined,
       transform: [{ scale: pressed ? .97 : 1 }] }, style]}>
     {busy ? <ActivityIndicator color={color} /> : typeof icon === 'string' ? <V10Icon name={icon} color={color} size={iconSize ?? (small ? 18 : 22)} /> : icon ?? null}
-    <Text style={{ color, fontFamily: font.semibold, fontSize: labelSize ?? (small ? 14 : 16),
+    <Text style={{ color, flexShrink: 1, textAlign: 'center', fontFamily: font.semibold, fontSize: labelSize ?? (small ? 14 : 16),
       lineHeight: labelSize ? labelSize * 1.375 : small ? 20 : 22, letterSpacing: -.16 }}>{label}</Text>
   </Pressable>;
 }

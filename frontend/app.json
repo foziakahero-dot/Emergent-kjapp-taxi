@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "kjapp",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "no.nexorahub.kjapp.customer",
@@ -83,11 +83,11 @@
         {
           "image": "./assets/snar-splash-mark.png",
           "imageWidth": 96,
-          "backgroundColor": "#0B1A2C",
+          "backgroundColor": "#08080A",
           "resizeMode": "contain",
           "dark": {
             "image": "./assets/snar-splash-mark.png",
-            "backgroundColor": "#0B1A2C"
+            "backgroundColor": "#08080A"
           }
         }
       ],

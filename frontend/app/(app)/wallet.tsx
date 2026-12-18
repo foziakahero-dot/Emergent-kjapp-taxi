@@ -27,7 +27,7 @@ export default function Wallet() {
     <ScrollView style={s.screen} contentContainerStyle={{ paddingTop: insets.top + 56, paddingHorizontal: 28, paddingBottom: insets.bottom + 112 }}>
       <Text style={s.title}>Lommebok</Text>
 
-      <FigmaGradient angle={135} colors={['#FF3B3B', '#B30000']} style={s.creditCard}>
+      <FigmaGradient angle={135} colors={['#241317', '#8B0C21', '#CC0F27']} style={s.creditCard}>
         <Text style={s.creditEyebrow}>SNAR-KREDITT</Text>
         <Text style={s.creditTitle}>Kommer snart</Text>
         <Text style={s.creditSub}>Kreditt og verving er ikke aktivert i beta.</Text>

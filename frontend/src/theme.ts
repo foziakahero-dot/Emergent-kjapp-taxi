@@ -17,7 +17,7 @@ import { Geist_600SemiBold } from '@expo-google-fonts/geist/600SemiBold';
 import { Geist_700Bold } from '@expo-google-fonts/geist/700Bold';
 import { Geist_800ExtraBold } from '@expo-google-fonts/geist/800ExtraBold';
 
-/** SNAR V10 Customer — warm neutral surfaces, Geist typography and restrained red actions. */
+/** SNAR V10 Customer — graphite surfaces, Geist typography and restrained red actions. */
 const lightColors = {
   glass: sourceLight.glass,
   glassLine: sourceLight.glassLine,
@@ -68,7 +68,7 @@ const darkColors: ThemeColors = {
   ...lightColors, bg: sourceDark.bg, surface: sourceDark.surface, card: sourceDark.surface, cardSubtle: sourceDark.surfaceSubtle, elevated: sourceDark.surfaceRaised, surfaceRaised: sourceDark.surfaceRaised,
   surfaceInverse: sourceDark.surfaceInverse, onInverse: sourceDark.onInverse, line: sourceDark.divider, lineStrong: sourceDark.dividerStrong,
   text: sourceDark.textPrimary, textSecondary: sourceDark.textSecondary, textMuted: sourceDark.textTertiary, accent: sourceDark.primary, accentHover: sourceDark.primaryHover, accentDim: sourceDark.primaryPressed,
-  accentSoft: sourceDark.primarySoft, accentGlow: 'rgba(255,43,43,.18)', success: sourceDark.positive, online: sourceDark.positive,
+  accentSoft: sourceDark.primarySoft, accentOn: sourceDark.onPrimary, accentGlow: 'rgba(255,43,43,.18)', success: sourceDark.positive, online: sourceDark.positive,
   positiveSoft: sourceDark.positiveSoft, onlineSoft: 'rgba(60,207,154,.12)', warning: sourceDark.warning, warningSoft: sourceDark.warningSoft,
   danger: sourceDark.critical, dangerSoft: sourceDark.criticalSoft, glass: sourceDark.glass, glassLine: sourceDark.glassLine,
   elevation1: sourceDarkShadows.elev1, elevation2: sourceDarkShadows.elev2, elevation3: sourceDarkShadows.elev3,
@@ -79,9 +79,9 @@ export const COLOR_THEME_KEY = 'snar_customer_color_theme_v1';
 let systemDark = Appearance?.getColorScheme?.() === 'dark';
 const lightHighContrast: ThemeColors = { ...lightColors, textSecondary: '#26384B', textMuted: '#40536A', line: 'rgba(11,26,44,.35)', lineStrong: 'rgba(11,26,44,.65)' };
 const darkHighContrast: ThemeColors = { ...darkColors, text: '#FFFFFF', textSecondary: '#E1E8F1', textMuted: '#BDCBDC', line: 'rgba(255,255,255,.35)', lineStrong: 'rgba(255,255,255,.65)' };
-const defaultMode: ColorThemeMode = 'light';
+const defaultMode: ColorThemeMode = 'dark';
 function palette(mode: ColorThemeMode) { const dark = mode === 'dark' || (mode === 'system' && systemDark); return getAccessibilityPreferences().highContrast ? dark ? darkHighContrast : lightHighContrast : dark ? darkColors : lightColors; }
-let themeSnapshot: { mode: ColorThemeMode; effective: 'light' | 'dark'; ready: boolean; palette: ThemeColors } = { mode: defaultMode, effective: (palette(defaultMode) === darkColors ? 'dark' : 'light') as 'light' | 'dark', ready: false, palette: palette(defaultMode) };
+let themeSnapshot: { mode: ColorThemeMode; effective: 'light' | 'dark'; ready: boolean; palette: ThemeColors } = { mode: defaultMode, effective: 'dark', ready: false, palette: palette(defaultMode) };
 let accessibilitySubscription: (() => void) | undefined;
 let loading: Promise<void> | undefined, saving = false, nativeSubscription: ReturnType<typeof Appearance.addChangeListener> | undefined;
 const themeListeners = new Set<() => void>();

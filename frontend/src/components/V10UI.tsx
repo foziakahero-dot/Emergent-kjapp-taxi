@@ -16,14 +16,14 @@ export function V10Screen({ children, dock = false, style, testID }: { children:
 }
 export function V10Header({ title, onBack, right }: { title?: string; onBack?: () => void; right?: React.ReactNode }) {
   useColorTheme();
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, height: 48, marginBottom: 8 }}>
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, marginBottom: 14 }}>
     {onBack && <Pressable accessibilityRole="button" accessibilityLabel="Tilbake" onPress={onBack} style={{ width: 48, height: 48, marginLeft: -12, alignItems: 'center', justifyContent: 'center' }}><V10Icon name="chevL" /></Pressable>}
-    <Text style={{ flex: 1, textAlign: onBack ? 'center' : 'left', marginRight: onBack && !right ? 36 : 0, fontFamily: font.semibold, fontSize: 16, lineHeight: 22 }}>{title}</Text>{right}
+    <Text style={{ flex: 1, textAlign: onBack ? 'center' : 'left', marginRight: onBack && !right ? 36 : 0, fontFamily: font.bold, fontSize: 19, lineHeight: 25, letterSpacing: -.4 }}>{title}</Text>{right}
   </View>;
 }
 export function V10Group({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   useColorTheme();
-  return <View style={[{ backgroundColor: colors.surface, borderRadius: 22, overflow: 'hidden', boxShadow: colors.elevation1 }, style]}>{children}</View>;
+  return <View style={[{ backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line, borderRadius: 22, overflow: 'hidden', boxShadow: colors.elevation1 }, style]}>{children}</View>;
 }
 export function V10Section({ title, children }: { title: string; children: React.ReactNode }) {
   useColorTheme();
@@ -36,8 +36,7 @@ export function V10Row({ icon, title, subtitle, right, onPress, border = false, 
   const content = <>{border ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.line }} /> : null}{icon ? <View style={v10.icon}><V10Icon name={icon} size={20} /></View> : null}<View style={{ flex: 1 }}>
     <Text style={v10.body}>{title}</Text>{subtitle ? <Text style={[v10.caption, { marginTop: 2 }]}>{subtitle}</Text> : null}
   </View>{right ?? (onPress ? <V10Icon name="chevR" size={18} color={colors.textMuted} /> : null)}</>;
-  // Match the original prototype's computed button row padding (the scoped button reset overrides .s10-row).
-  const style = [v10.row, onPress && { paddingVertical: 0, paddingHorizontal: 0 }];
+  const style = [v10.row];
   return onPress ? <Pressable accessibilityRole="button" testID={testID} disabled={disabled} accessibilityState={{ disabled }} onPress={onPress}
     style={({ pressed }) => [...style, pressed && { backgroundColor: colors.cardSubtle }, disabled && { opacity: .55 }]}>{content}</Pressable> : <View testID={testID} style={style}>{content}</View>;
 }
@@ -68,8 +67,8 @@ export const v10 = themedStyles(() => StyleSheet.create({
   secondary: { ...typography.sec, color: colors.textSecondary },
   caption: { ...typography.cap, color: colors.textMuted },
   overline: { ...typography.over, color: colors.textMuted },
-  icon: { width: 40, height: 40, borderRadius: 12, backgroundColor: colors.cardSubtle, alignItems: 'center', justifyContent: 'center' },
-  row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, paddingHorizontal: 16 },
+  icon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.cardSubtle, alignItems: 'center', justifyContent: 'center' },
+  row: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10, paddingHorizontal: 16 },
 }));
 
 export function V10Sheet({ children, paddingBottom = 34, testID, onLayout, onMinimize }: { children: React.ReactNode; paddingBottom?: number; testID?: string; onLayout?: ViewProps['onLayout']; onMinimize?: () => void }) {

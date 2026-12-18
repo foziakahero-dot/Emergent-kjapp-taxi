@@ -8,7 +8,8 @@ import { useAuth } from '@/src/context/AuthContext';
 import { colors, font, makeStyles, useColorTheme } from '@/src/theme';
 import { Button } from '@/src/components/ui';
 import { SplashBackground, SplashBrand } from '@/src/components/SplashArt';
-import { KjappMark } from '@/src/components/KjappMark';
+import { SnarWordmark } from '@/src/components/SnarWordmark';
+import { VehicleStudio } from '@/src/components/VehicleStudio';
 import { V10Icon } from '@/src/components/V10Icon';
 
 const isCustomerRole = (role?: string) => !role || role === 'user' || role === 'customer';
@@ -58,9 +59,12 @@ export default function Index() {
   }
 
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={[s.onboarding, { paddingTop: Math.max(96, insets.top + 48), paddingBottom: Math.max(40, insets.bottom + 6) }]} testID="onboarding">
-      <KjappMark size={48} />
-      <V10Entrance><Text style={s.onboardingTitle}>Velkommen til{'\n'}<Text style={s.onboardingMuted}>SNAR</Text></Text></V10Entrance>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={[s.onboarding, { paddingTop: Math.max(32, insets.top + 14), paddingBottom: Math.max(40, insets.bottom + 6) }]} testID="onboarding">
+      <View style={{ alignItems: 'center', gap: 14 }}>
+        <SnarWordmark />
+        <VehicleStudio compact kind="ai-first" title="SNAR" />
+      </View>
+      <V10Entrance><Text style={s.onboardingTitle}>En snar vei hjem.</Text></V10Entrance>
       <View style={s.benefits}>
         <V10Entrance><Benefit icon="car" title="Se ledige biler" detail="Velg hentested for å se biler i nærheten." /></V10Entrance>
         <V10Entrance delay={60}><Benefit icon="clock" title="Se prisen før du bestiller" detail="Du ser også hva eventuell ventetid koster." /></V10Entrance>
@@ -96,15 +100,15 @@ const useStyles = makeStyles((c) => ({
     center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     title: { color: c.text, fontFamily: font.display, fontSize: 24, textAlign: 'center', marginTop: 32 },
     subtitle: { color: c.textSecondary, fontFamily: font.body, fontSize: 16, lineHeight: 24, marginTop: 14, textAlign: 'center' },
-    onboardingTitle: { color: c.text, fontFamily: font.semibold, fontSize: 40, lineHeight: 44, letterSpacing: -1.4, marginTop: 32 },
+    onboardingTitle: { color: c.text, fontFamily: font.bold, fontSize: 34, lineHeight: 40, letterSpacing: -1.35, marginTop: 16 },
     onboardingMuted: { color: c.textMuted, fontFamily: font.semibold, fontSize: 40, lineHeight: 44, letterSpacing: -1.4 },
-    benefits: { gap: 22, marginTop: 40 },
+    benefits: { gap: 14, marginTop: 20 },
     benefit: { flexDirection: 'row', alignItems: 'flex-start', gap: 16 },
     benefitIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: c.cardSubtle, alignItems: 'center', justifyContent: 'center' },
     benefitTitle: { color: c.text, fontFamily: font.semibold, fontSize: 16, lineHeight: 22 },
     benefitDetail: { color: c.textSecondary, fontSize: 14, lineHeight: 20, letterSpacing: -0.154 },
-    onboardingActions: { marginTop: 'auto', paddingTop: 32, gap: 4 },
-    primaryAction: { minHeight: 56, borderRadius: 16, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' },
+    onboardingActions: { marginTop: 'auto', paddingTop: 20, gap: 4 },
+    primaryAction: { minHeight: 56, borderRadius: 28, backgroundColor: '#D60925', alignItems: 'center', justifyContent: 'center' },
     primaryActionText: { color: c.accentOn, fontFamily: font.semibold, fontSize: 16, lineHeight: 22 },
     secondaryAction: { minHeight: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
     secondaryActionText: { color: c.textSecondary, fontFamily: font.medium, fontSize: 16, lineHeight: 22 }
