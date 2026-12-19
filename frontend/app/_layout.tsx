@@ -150,7 +150,7 @@ export default function RootLayout() {
           </AuthProvider>
         </QueryClientProvider>
       </SafeAreaProvider>
-      {!launchFinished || !fontReady ? <View testID="launch-overlay" style={[StyleSheet.absoluteFill, { zIndex: 1000, backgroundColor: colors.surfaceInverse }]}><StatusBar style="light" /><LaunchSplash onLayout={() => { if (fontReady) void SplashScreen.hideAsync().catch(() => {}); }} /></View> : null}
+      {!launchFinished || !fontReady ? <View testID="launch-overlay" style={[StyleSheet.absoluteFill, { zIndex: 1000, backgroundColor: colors.surfaceInverse }]}><StatusBar style="dark" /><LaunchSplash onLayout={() => { if (fontReady) void SplashScreen.hideAsync().catch(() => {}); }} /></View> : null}
     </GestureHandlerRootView>
   );
 }

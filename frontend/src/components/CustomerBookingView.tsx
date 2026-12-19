@@ -17,6 +17,7 @@ import { V10Action, v10 } from '@/src/components/V10UI';
 import { GooglePaySetupButton } from './GooglePaySetupButton';
 import { AvailableDriverList } from './AvailableDriverList';
 import { MapCarData } from '@/src/lib/liveCars';
+import { BrandBadge } from './BrandBadge';
 import { StudioPicker } from './VehicleStudio';
 import { V10CategoryImage } from './V10CategoryImage';
 import { badges } from '@/src/lib/vehicleComparison';
@@ -76,7 +77,7 @@ export function CustomerBookingView(p: Props) {
   const choosing = !!p.destination && p.stage === 'vehicles' && !p.reviewing;
   const sheet = (children: React.ReactNode, home = false) => <SheetFrame key={home ? 'home' : p.reviewing ? 'confirm' : p.stage} onLayout={event => { p.onHeight(event.nativeEvent.layout.height); if (home) setHomeHeight(event.nativeEvent.layout.height); }} style={{ maxHeight: home ? '52%' : p.stage === 'vehicles' && !p.reviewing ? '82%' : '70%' }}><ScrollView testID={p.reviewing ? 'booking-review-screen' : p.destination ? 'home-ride-sheet' : 'home-browse-sheet'}
     style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
-    contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: home ? Math.max(108, insets.bottom + 74) : choosing ? 12 : Math.max(34, insets.bottom) }}>
+    contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: home ? Math.max(112, insets.bottom + 96) : choosing ? 12 : Math.max(34, insets.bottom) }}>
     <Pressable testID="home-search-toggle" accessibilityRole="button" accessibilityLabel="Minimer til kart" disabled={!p.onMinimize} onPress={p.onMinimize} hitSlop={8}><SheetHandle /></Pressable>{children}</ScrollView>
     {choosing && <View style={{paddingTop:12,paddingHorizontal:20,paddingBottom:Math.max(14,insets.bottom),borderTopWidth:1,borderColor:colors.line,backgroundColor:colors.surface}}>
       <V10Action testID="booking-review" label={p.quoteFresh === false ? 'Henter ny pris …' : validVehiclePrice(p.price) ? `Se over ${vehicleName} · ${kr(p.price)}` : 'Velg en tilgjengelig bil'} disabled={!p.canReview || p.busy || p.quoteFresh === false || !validVehiclePrice(p.price)} onPress={() => p.onReview(true)} />
@@ -85,38 +86,56 @@ export function CustomerBookingView(p: Props) {
   const back = () => p.reviewing ? p.onReview(false) : p.stage === 'payment' ? p.onStage('vehicles') : p.stage === 'vehicles' ? p.onStage('route') : p.onBack();
   const error = p.error ? <Text accessibilityRole="alert" testID="home-error" style={[v10.secondary, { color: colors.danger, marginVertical: 12 }]}>{p.error}</Text> : null;
   if (!p.destination) return <>
-    <V10Entrance testID="home-header" style={{ position: 'absolute', top: Math.max(58, insets.top + 10), left: 20, right: 20, flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
-      <Pressable onPress={p.onProfile} accessibilityRole="button" accessibilityLabel="Åpne profilen" style={styles.identity}><V10Glass target={p.mapBlurTarget} /><V10CustomerAvatar initials={p.initials} version={p.avatarVersion} /><Text style={[v10.secondary, { color: colors.text, fontFamily:font.semibold, flexShrink: 1 }]} numberOfLines={1}>Min konto</Text></Pressable>
+    <V10Entrance testID="home-header" style={{ position: 'absolute', top: Math.max(58, insets.top + 10), left: 16, right: 16, flexDirection: 'row', alignItems:'center', gap: 10 }}>
+      <Pressable testID="home-where-to" accessibilityRole="button" accessibilityLabel="Søk etter reisemål"
+        onPress={() => p.onSearch('dropoff')} style={({pressed})=>[styles.search,{opacity:pressed ? .85 : 1}]}>
+        <BrandBadge size={40}/>
+        <Text style={[v10.heading,{flex:1,fontSize:19,letterSpacing:-.5}]} numberOfLines={1} adjustsFontSizeToFit>Hvor skal du?</Text>
+        <V10Icon name="search" size={22} color={colors.text}/>
+      </Pressable>
       <Tool id="home-notifications" icon="bell" label="Varsler" onPress={p.onNotifications || p.onProfile} target={p.mapBlurTarget} />
     </V10Entrance>
     {p.locationReady ? <View style={{ position: 'absolute', right: 20, bottom: homeHeight + 20, gap: 8 }}><Tool id="home-recenter" icon="locate" label="Min posisjon" onPress={p.onLocate} target={p.mapBlurTarget} /></View> : null}
     {sheet(<>
-      <Text style={[v10.title, { fontFamily:font.bold, fontSize:30, lineHeight:36, letterSpacing:-1, marginBottom: 15 }]} numberOfLines={2}>
-        {p.firstName ? `Hei, ${p.firstName}!` : 'Klar for en tur?'}
-      </Text>
-      <Pressable testID="home-where-to" accessibilityRole="button" accessibilityLabel="Søk etter reisemål" onPress={() => p.onSearch('dropoff')} style={styles.search}><V10Icon name="search" size={24} color={colors.onInverse} /><Text style={[v10.body, { flex: 1, fontSize: 18, fontFamily: font.semibold, color: colors.onInverse }]}>Hvor skal du?</Text><Pressable testID="home-schedule" accessibilityRole="button" accessibilityLabel="Velg hentetid" disabled={!p.onSchedule} onPress={event => { event.stopPropagation(); p.onSchedule?.(); }} style={styles.now}><V10Icon name="clock" size={16} /><Text style={v10.caption}>Nå</Text></Pressable></Pressable>
+      <View style={{flexDirection:'row',alignItems:'center',gap:12,marginBottom:17}}>
+        <Pressable onPress={p.onProfile} accessibilityRole="button" accessibilityLabel="Åpne profilen"
+          style={{minHeight:46,minWidth:46,alignItems:'center',justifyContent:'center',borderRadius:23,borderWidth:1,borderColor:colors.lineStrong}}>
+          <V10CustomerAvatar initials={p.initials} version={p.avatarVersion} />
+        </Pressable>
+        <Text style={[v10.title,{fontFamily:font.bold,flex:1,fontSize:27,lineHeight:33,letterSpacing:-1}]} numberOfLines={2}>
+          {p.firstName ? `Hei, ${p.firstName}!` : 'Klar for en tur?'}
+        </Text>
+        <Pressable testID="home-schedule" accessibilityRole="button" accessibilityLabel="Velg hentetid" disabled={!p.onSchedule}
+          onPress={p.onSchedule} style={styles.now}>
+          <V10Icon name="clock" size={18} color={colors.text}/><Text style={[v10.caption,{fontFamily:font.semibold,color:colors.text}]}>Planlegg</Text>
+        </Pressable>
+      </View>
       {!p.locationReady ? locationActions : null}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 12 }}>
-        {p.places.map((place, i) => <Pressable key={place.id || `${place.name}-${i}`} testID={`quick-${place.label || i}`} onPress={() => p.onPlace(place)} accessibilityRole="button" style={styles.chip}><V10Icon name={place.label === 'Hjem' ? 'home' : place.label === 'Jobb' ? 'work' : place.icon === 'clock' ? 'clock' : 'destination'} size={18} /><Text style={v10.secondary} numberOfLines={1}>{place.label || place.name}</Text></Pressable>)}
-        <Pressable testID="home-add-place" accessibilityRole="button" onPress={p.onPlaces} style={styles.chip}><V10Icon name="plus" size={18} /><Text style={v10.secondary}>Favoritter</Text></Pressable>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 9, flexGrow:1, paddingBottom:12 }}>
+        {p.places.map((place, i) => <Pressable key={place.id || `${place.name}-${i}`} testID={`quick-${place.label || i}`} onPress={() => p.onPlace(place)} accessibilityRole="button" style={styles.chip}><V10Icon color={colors.accent} name={place.label === 'Hjem' ? 'home' : place.label === 'Jobb' ? 'work' : place.icon === 'clock' ? 'clock' : 'destination'} size={24} /><Text style={[v10.secondary,{color:colors.text,fontFamily:font.semibold}]} numberOfLines={1}>{place.label || place.name}</Text></Pressable>)}
+        <Pressable testID="home-add-place" accessibilityRole="button" onPress={p.onPlaces} style={styles.chip}><V10Icon name="plus" size={24} /><Text style={[v10.secondary,{color:colors.text,fontFamily:font.semibold}]}>Favoritter</Text></Pressable>
       </ScrollView>
       {p.locationReady ? p.availability : null}
       {p.placesIssue ? <Pressable testID="home-places-retry" onPress={p.onRetryPlaces}><Text testID="home-places-error" style={[v10.caption, { marginTop: 8 }]}>Kunne ikke oppdatere faste steder. Prøv igjen.</Text></Pressable> : null}
       <Pressable testID="home-ai-help" accessibilityRole="button" onPress={p.onVoice} style={{ minHeight: 44, justifyContent: 'center' }}><View style={{ flexDirection:'row', alignItems:'center', gap:9 }}>
-        <V10Icon name="message" color={colors.textSecondary} size={19}/>
-        <Text style={[v10.secondary, { flex:1 }]}>Bestill med tekst eller tale</Text>
+        <View style={{width:32,height:32,backgroundColor:colors.accentSoft,borderRadius:16,flexDirection:'row',gap:2,alignItems:'center',justifyContent:'center'}}>
+          {[6,12,17,10,6].map((height,i)=><View key={i} style={{height,width:2.2,borderRadius:2,backgroundColor:colors.accent}}/>)}
+        </View>
+        <Text style={[v10.secondary, { flex:1,fontFamily:font.medium,color:colors.text }]}>Bestill med tekst eller tale</Text>
         <V10Icon name="chevR" size={17} color={colors.textMuted}/>
       </View></Pressable>
       {error}</>, true)}
   </>;
   return <><View style={{ position: 'absolute', top: Math.max(58, insets.top + 10), left: 20 }}><Tool id="booking-back" icon="chevL" label="Tilbake" onPress={back} target={p.mapBlurTarget} /></View>
-    {sheet(p.reviewing ? <><Text style={[v10.heading, { marginBottom: 16 }]}>Bekreft tur</Text><CustomerJourney pickup={p.pickup} destination={p.destination.name} destinationDetail={arrivalTime(p.estimate?.duration_min, p.quotedAt) !== '—' ? `Ankomst ca. ${arrivalTime(p.estimate.duration_min, p.quotedAt)}` : p.destination.address} stops={p.stops} onPickup={() => p.onSearch('pickup')} onDestination={() => p.onSearch('dropoff')} />
+    {sheet(p.reviewing ? <><Text style={[v10.title, { marginBottom: 16 }]}>Bekreft tur</Text><CustomerJourney pickup={p.pickup} destination={p.destination.name} destinationDetail={arrivalTime(p.estimate?.duration_min, p.quotedAt) !== '—' ? `Ankomst ca. ${arrivalTime(p.estimate.duration_min, p.quotedAt)}` : p.destination.address} stops={p.stops} onPickup={() => p.onSearch('pickup')} onDestination={() => p.onSearch('dropoff')} />
       <View style={{ flexDirection: 'row', gap: 8, marginVertical: 20 }}><Info title="Kjøretøy" value={vehicleName} /><Info title="Betaling" value={!p.payment && p.cashEnabled ? 'Velg betalingsmåte' : paymentLabel(p.payment)} onPress={() => { p.onReview(false); p.onStage('payment'); }} /></View>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 8 }}><Text style={v10.secondary}>Turpris</Text><BookingPrice amount={validVehiclePrice(p.price) ? p.price : null} large /></View>
       {priceDetails}{pickupStatus}
       {confirmedWaitingPolicy(p.waitingPolicy) ? <View style={{ marginBottom: 16 }}><Text testID="waiting-policy-notice" style={v10.secondary}>Ventetid: {p.waitingPolicy.free_minutes} min inkludert, deretter {kr(p.waitingPolicy.per_minute)}/min (maks {kr(p.waitingPolicy.max_fee)}).</Text><Text style={[v10.caption, { marginTop: 6 }]}>{p.payment?.type === 'cash' ? 'Du betaler turen og eventuell ventetid kontant til sjåføren etter turen.' : `Reserverer opptil ${kr(Number(p.price || 0) + p.waitingPolicy.max_fee)} ${p.payment?.type === 'vipps' ? 'med Vipps/MobilePay' : 'på kortet'}. Du betaler bare for turen og eventuell ventetid. Resten av reservasjonen frigjøres.`}</Text></View> : <View style={{ marginBottom: 16 }}><Text accessibilityRole="alert" style={v10.secondary}>Vi får ikke hentet prisen for ventetid akkurat nå.</Text>{p.onRetryQuote ? <V10Action testID="booking-refresh-quote" label="Oppdater tilbud" kind="soft" small onPress={p.onRetryQuote} disabled={p.busy} /> : null}</View>}
       {error}<V10Action testID="booking-confirm" label="Bekreft og bestill" disabled={!p.canBook} busy={p.busy} onPress={p.onBook} />
-    </> : p.stage === 'route' ? <><CustomerJourney pickup={p.pickup} destination={p.destination.name} destinationDetail={p.destination.address} stops={p.stops} onPickup={() => p.onSearch('pickup')} onDestination={() => p.onSearch('dropoff')} />
+    </> : p.stage === 'route' ? <>
+      <Text style={[v10.title,{marginBottom:15}]}>Din rute</Text>
+      <CustomerJourney pickup={p.pickup} destination={p.destination.name} destinationDetail={p.destination.address} stops={p.stops} onPickup={() => p.onSearch('pickup')} onDestination={() => p.onSearch('dropoff')} />
       <View style={styles.metrics}><Metric label="Kjøretid" value={finiteMetric(p.estimate?.duration_min, 'min')} /><Metric label="Distanse" value={finiteMetric(p.estimate?.distance_km, 'km')} /><Metric label="Ankomst" value={arrivalTime(p.estimate?.duration_min, p.quotedAt)} /></View>
       {p.travelDetails}
       {!p.locationReady ? locationActions : null}
@@ -264,19 +283,19 @@ export function arrivalTime(duration: any, quotedAt?: number | null) {
 function Tool({ id, icon, label, onPress, target }: { id: string; icon: string; label: string; onPress: () => void; target?: RefObject<View | null> }) {
   useColorTheme(); return <Pressable testID={id} onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={styles.tool}><V10Glass target={target} /><View style={{ zIndex: 1 }}><V10Icon name={icon} /></View></Pressable>; }
 function Metric({ label, value }: { label: string; value: string }) {
-  useColorTheme(); return <View style={{ flexShrink: 1 }}><Text style={v10.caption}>{label}</Text><Text style={[v10.heading, { fontVariant: ['tabular-nums'] }]}>{value}</Text></View>; }
+  useColorTheme(); return <View style={{ flex:1,gap:3 }}><Text style={v10.caption}>{label}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={[v10.heading, {color:label==='Ankomst'?colors.accent:colors.text, fontSize:23,fontVariant:['tabular-nums']}]}>{value}</Text></View>; }
 function Info({ title, value, onPress }: { title: string; value: string; onPress?: () => void }) {
   useColorTheme(); const content = <><Text style={v10.caption}>{title}</Text><Text style={v10.body}>{value}</Text></>; return onPress ? <Pressable onPress={onPress} testID="booking-payment-row" style={styles.info}>{content}</Pressable> : <View style={styles.info}>{content}</View>; }
 const styles = themedStyles(() => StyleSheet.create({
   compare: { minHeight:44, paddingHorizontal:14, justifyContent:'center', borderRadius:22, backgroundColor:colors.cardSubtle },
   routeCard: { marginTop:14, borderRadius:18, backgroundColor:colors.cardSubtle, flexDirection:'row', alignItems:'center', gap:12, padding:14 },
   tool: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor:colors.glassLine, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent', boxShadow: colors.elevation2, overflow: 'hidden' },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 6, paddingRight: 14, paddingVertical: 6, borderRadius: 16, backgroundColor: 'transparent', flexShrink: 1, overflow: 'hidden', boxShadow: colors.elevation2 },
-  avatar: { width: 32, height: 32, borderRadius: 11, backgroundColor: colors.cardSubtle, alignItems: 'center', justifyContent: 'center' },
-  search: { minHeight: 66, borderRadius: 24, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.surfaceInverse, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  now: { minHeight: 42, borderRadius: 21, backgroundColor: colors.surface, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  chip: { minHeight: 46, borderRadius: 17, borderWidth: 1, borderColor:colors.line, backgroundColor: colors.cardSubtle, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 190 },
-  metrics: { flexDirection: 'row', gap: 24, marginVertical: 20, paddingVertical: 16, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.line },
+  search:{flex:1, minHeight:62, paddingHorizontal:11,paddingRight:19,backgroundColor:colors.surface,borderRadius:32,
+    flexDirection:'row',alignItems:'center',gap:12,boxShadow:colors.elevation3,borderColor:colors.line,borderWidth:1},
+  now:{minHeight:44,flexDirection:'row',gap:6,alignItems:'center',paddingHorizontal:13,borderRadius:25,borderWidth:1,borderColor:colors.lineStrong},
+  chip:{minWidth:102,flexGrow:1,minHeight:82,borderRadius:22,backgroundColor:colors.cardSubtle,justifyContent:'center',
+    alignItems:'center',gap:7,paddingHorizontal:10,maxWidth:190},
+  metrics: { flexDirection: 'row', gap: 12, marginVertical:22,paddingHorizontal:6 },
   info: { flex: 1, padding: 14, borderRadius: 16, backgroundColor: colors.cardSubtle, gap: 2 },
   vehicle: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 82, paddingVertical: 10, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, borderRadius: 18, overflow: 'hidden' },
 }));

@@ -229,7 +229,7 @@ export function MapboxInteractiveMap({
           existing
           config={{
             lightPreset: mapAppearance.effective === 'dark' ? 'night' : 'day',
-            theme: 'monochrome',
+            theme: mapAppearance.effective === 'dark' ? 'monochrome' : 'default',
             show3dObjects: true,
             show3dBuildings: true,
             show3dLandmarks: true,

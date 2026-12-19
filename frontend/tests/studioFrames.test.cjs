@@ -31,12 +31,13 @@ let reduced = false, changeState;
 let player;
 const dependencies = {
   'expo-video':{VideoView:'Video',useVideoPlayer:(clip,setup)=>React.useMemo(()=>{
-    player={status:'readyToPlay',currentTime:0,playing:false,handlers:{},play(){this.playing=true},pause(){this.playing=false},
+    player={clip,status:'readyToPlay',currentTime:0,playing:false,handlers:{},play(){this.playing=true},pause(){this.playing=false},
       addListener(name,cb){this.handlers[name]=cb; return {remove(){}}}};
     setup(player);
     return player;
   },[clip])},
   'expo-linear-gradient':{LinearGradient:'Gradient'},
+  './SplashArt':{SplashBackground:'City'},
   './BrandBadge':{BrandBadge:'Mark'},
   'react-native':{
     View:'View', Pressable:'Pressable', ScrollView:'ScrollView',
@@ -68,7 +69,7 @@ const booking = compile('components/CustomerBookingView.tsx',{
   './snar10/Sheet':{SheetFrame:'Sheet',SheetHandle:'Handle'},
   'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:22,bottom:24})},
   './BookingPrice':{},'@/src/components/WebWalletSetup':{},'@/src/components/ApplePaySetupButton':{},
-  './FigmaGradient':{},'./V10Glass':{V10Glass:'Glass'},'./V10CustomerAvatar':{},'./V10Entrance':{},
+  './FigmaGradient':{},'./V10Glass':{V10Glass:'Glass'},'./V10CustomerAvatar':{V10CustomerAvatar:'Avatar'},'./V10Entrance':{V10Entrance:'Entrance'},
   './GooglePaySetupButton':{},'./AvailableDriverList':{},'expo-haptics':{},
 });
 test('one revolution is 192 frames at 30 fps, including negative drag and wrapping',()=>{
@@ -173,6 +174,8 @@ test('login keeps the real method gates, clears the model during SMS and require
   await act(async()=>{tree=create(React.createElement(Login))});
   const get=testID=>tree.root.findByProps({testID}).props;
   try {
+    assert.equal(tree.root.findAllByType('City').length,1);
+    act(()=>get('studio-toggle').onPress());
     assert.equal(tree.root.findAllByType(studio.VehicleStudio).length,1);
     assert.equal(tree.root.findAllByProps({testID:'login-google'}).length,0);
     assert.equal(get('login-phone-submit').disabled,true);
@@ -188,4 +191,40 @@ test('login keeps the real method gates, clears the model during SMS and require
     await act(async()=>{get('login-phone-submit').onPress()});
     assert.deepEqual(routes,['/(app)/home']);
   } finally {act(()=>tree.unmount())}
+});
+
+test('every category selects its own turntable without inheriting pause or angle',()=>{
+  const entries=[['ai-first','snar'],['suv','suv'],['trygg','xl'],['premium','premium']];
+  const items=entries.map(([type,name])=>({type,name,price:'200 kr',details:'',disabled:false}));
+  let tree;
+  const render=selected=>React.createElement(studio.StudioPicker,{items,selected,onSelect:()=>{}});
+  act(()=>{tree=create(render('premium'))});
+  try {
+    for(const [key,name] of entries){
+      act(()=>tree.update(render(key)));
+      assert.equal(player.clip,`../../assets/vehicles/showroom/${name}.mp4`);
+      assert.equal(player.currentTime,0);
+      assert.equal(player.playing,true);
+      act(()=>tree.root.findByProps({testID:'vehicle-turntable'}).props.onPress());
+      assert.equal(player.playing,false);
+    }
+  } finally {act(()=>tree.unmount())}
+});
+
+test('new home keeps destination, scheduling, saved place, voice and location callbacks separate',()=>{
+  const hits=[];
+  const render=locationReady=>React.createElement(booking.CustomerBookingView,{
+    firstName:'Test',initials:'T',places:[{label:'Hjem',name:'Adresse'}],locationReady,
+    onSearch:k=>hits.push(k),onSchedule:()=>hits.push('time'),onVoice:()=>hits.push('voice'),
+    onPlace:p=>hits.push(p.name),onLocate:()=>hits.push('location')
+  });
+  let tree;
+  act(()=>{tree=create(render(true))});
+  try{
+    const press=testID=>act(()=>tree.root.findByProps({testID}).props.onPress());
+    for (const id of ['home-where-to','home-schedule','quick-Hjem','home-ai-help','home-recenter'])press(id);
+    act(()=>tree.update(render(false)));
+    press('home-location-required');
+    assert.deepEqual(hits,['dropoff','time','Adresse','voice','location','pickup']);
+  }finally{act(()=>tree.unmount())}
 });

@@ -49,7 +49,7 @@ export default function DriverLogin() {
   return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, { paddingBottom: Math.max(40, insets.bottom + 6) }]}>
       <StudioHeader top={insets.top} />
-      <Text style={s.title}>Klar for vakt?</Text>
+      <Text style={s.title}>Klar for neste tur?</Text>
       <Text style={s.subtitle}>Logg inn med sjåførkontoen din.</Text>
       <View style={s.fields}>
         <View style={s.field}><Icon name="mail" size={20} color={colors.textSecondary} /><TextInput accessibilityLabel="E-post eller telefon" testID="driver-login-identifier" placeholder="E-post eller telefon" autoCapitalize="none" autoCorrect={false} returnKeyType="next" value={identifier} onChangeText={setIdentifier} autoComplete="username" editable={!loading} placeholderTextColor={colors.textMuted} style={s.input} /></View>

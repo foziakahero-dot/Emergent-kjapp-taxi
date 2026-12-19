@@ -1,4 +1,4 @@
-import { BrandLines } from '@/src/components/BrandLines';
+import { Image } from 'expo-image';
 import { useTranslation } from '@/src/lib/customerLanguage';
 import React from 'react';
 import { colors, useColorTheme } from '@/src/theme';
@@ -27,10 +27,12 @@ export default function Profile() {
   const primary = !methods.isError && confirmedPaymentMethod(Array.isArray(cards) ? cards : []);
   const initials = (user?.fullName || user?.email || 'S').split(' ').map(part => part[0]).join('').slice(0, 2);
   return <V10Screen dock testID="customer-profile-screen"><V10Entrance>
-    <View style={{ flexDirection: 'row', padding: 18, overflow:'hidden', backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.line, borderRadius: 24, gap: 16, alignItems: 'center', marginTop: 16, marginBottom: 8 }} testID="profile-card">
-      <BrandLines/>
+    <View style={{ flexDirection: 'row', padding: 20, minHeight:146, overflow:'hidden', backgroundColor: '#0A2043', borderWidth: 1, borderColor: colors.line, borderRadius: 24, gap: 16, alignItems: 'center', marginTop: 16, marginBottom: 8 }} testID="profile-card">
+      <View pointerEvents="none" style={{position:'absolute',inset:0,opacity:.23}}>
+        <Image style={{flex:1}} source={require('../../assets/oslo.webp')} contentFit="cover" accessible={false}/>
+      </View>
       <CustomerPhoto initials={initials} size={72} shape="v10" showLabel={false} />
-      <View style={{ flex: 1 }}><Text style={v10.title}>{user?.fullName || 'SNAR-bruker'}</Text><Text style={v10.secondary}>{[user?.phone, user?.email].filter(Boolean).join(' · ')}</Text></View>
+      <View style={{ flex: 1 }}><Text style={[v10.caption,{color:"#DFEBFF",letterSpacing:1.7,marginBottom:6}]}>SNAR</Text><Text style={[v10.title,{color:"#FFF"}]}>{user?.fullName || 'SNAR-bruker'}</Text><Text style={[v10.secondary,{color:"#FFF"}]}>{[user?.phone, user?.email].filter(Boolean).join(' · ')}</Text></View>
     </View>
     <V10Section title={t('Steder')}><V10Group>{([['Hjem', 'home', 'Lagre hjemadressen for å velge den med ett trykk.'], ['Jobb', 'work', 'Lagre jobbadressen for å velge den med ett trykk.']] as const).map(([label, icon, hint], index) => {
       const place = records.find((item: any) => item.label === label);

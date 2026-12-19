@@ -1,3 +1,4 @@
+import { BrandBadge } from '@/src/components/BrandBadge';
 import { V10Entrance } from '@/src/components/V10Entrance';
 import { thisOsloWeek } from '@/src/lib/osloCalendar';
 import React, { useCallback, useRef, useState } from 'react';
@@ -107,7 +108,9 @@ export default function History() {
     && typeof live.eta_min === 'number' && Number.isFinite(live.eta_min) && live.eta_min > 0 ? Math.ceil(live.eta_min) : null;
   const groups = [{ title: 'Denne uken', trips: past.filter(trip => thisOsloWeek(trip.created_at)) }, { title: 'Tidligere', trips: past.filter(trip => !(thisOsloWeek(trip.created_at))) }].filter(group => group.trips.length);
   return <V10Screen dock testID="customer-activity-screen"><V10Entrance>
-    <Text style={{ color: colors.text, fontFamily: font.bold, fontSize: 32, lineHeight: 38, letterSpacing: -.96, marginTop: 8, marginBottom: 20 }}>Mine turer</Text>
+    <View style={{flexDirection:'row',alignItems:'center',marginTop:8,marginBottom:14,gap:12}}>
+      <BrandBadge size={38}/><Text style={[v10.title,{fontFamily:font.bold,fontSize:34,lineHeight:42}]}>Mine turer</Text>
+    </View>
     {live && !active.isError ? <V10Group style={{ padding: 16, gap: 12 }}>
       <Pressable accessibilityRole="button" testID="history-active-trip" onPress={() => router.push(`/booking/${liveId}`)}
         style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -127,11 +130,11 @@ export default function History() {
       const cancelled = cancelledTrip(trip.status);
       const date = new Date(trip.created_at);
       const label = cancelled ? 'Avbrutt' : trip.payment_status === 'paid' ? 'Fullført' : 'Betaling behandles';
-      return <Pressable key={id || index} accessibilityRole="button" testID={`trip-${id || 'unknown'}`} disabled={!id} onPress={() => router.push(`/customer-trip/${encodeURIComponent(id)}` as any)} style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8 }}>
+      return <Pressable key={id || index} accessibilityRole="button" testID={`trip-${id || 'unknown'}`} disabled={!id} onPress={() => router.push(`/customer-trip/${encodeURIComponent(id)}` as any)} style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical:15, paddingHorizontal:10 }}>
         {index ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 1, backgroundColor: colors.line }} /> : null}
-        <View style={v10.icon}><V10Icon name={cancelled ? 'x' : 'destination'} size={20} /></View>
+        <View style={[v10.icon,{borderRadius:24,backgroundColor:colors.accentSoft}]}><V10Icon color={colors.accent} name={cancelled ? 'x' : 'destination'} size={20} /></View>
         <View style={{ flex: 1, gap: 4 }}><Text style={v10.body} numberOfLines={2}>{trip.dropoff_address || 'SNAR-tur'}</Text><Text style={v10.caption}>{Number.isFinite(date.getTime()) ? date.toLocaleDateString('nb-NO', { day: 'numeric', month: 'short', timeZone: 'Europe/Oslo' }) + ' ' + date.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Oslo' }) : 'Ukjent dato'} · {vehicleMeta(trip.vehicle_type || 'ai-first').name}</Text><V10Badge tone={cancelled ? 'critical' : trip.payment_status === 'paid' ? 'neutral' : 'warning'}>{label}</V10Badge></View>
-        {!cancelled ? <Text style={v10.body}>{kr(trip.price)}</Text> : null}
+        {!cancelled ? <Text style={[v10.body,{fontFamily:font.bold}]}>{kr(trip.price)}</Text> : null}
       </Pressable>;
     })}</V10Group></V10Section>)}
   </V10Entrance></V10Screen>;

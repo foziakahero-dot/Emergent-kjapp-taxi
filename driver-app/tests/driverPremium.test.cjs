@@ -29,7 +29,7 @@ const screen=(name,modules)=>compile('components/'+name+'.tsx',modules);
 const native={View:'View',StyleSheet:{create:x=>x},Platform:{OS:'ios'},Pressable:'Pressable',
   KeyboardAvoidingView:'KeyboardAvoidingView',ScrollView:'ScrollView',useWindowDimensions:()=>({width:390,fontScale:1})};
 const shared={
-  'react-native':native,
+  'react-native':native,'expo-linear-gradient':{LinearGradient:'Gradient'},'./V10Entrance':{V10Entrance:'Entrance'},
   '@/src/theme':{colors:{success:'green',warning:'yellow'},font:{},useColorTheme:()=>({}),themedStyles:fn=>fn()},
   '@/src/components/V10UI':{V10Action:'Action',v10:{}},
   '@/src/components/Typography':{Text:'Text',TextInput:'TextInput'},'./Typography':{Text:'Text'},

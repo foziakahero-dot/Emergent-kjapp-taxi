@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/src/context/AuthContext';
 import { colors, font, makeStyles, useColorTheme } from '@/src/theme';
 import { Button } from '@/src/components/ui';
-import { SplashBackground, SplashBrand } from '@/src/components/SplashArt';
+import { LaunchSplash, SplashBrand } from '@/src/components/SplashArt';
 import { StudioHeader } from '@/src/components/VehicleStudio';
 import { V10Icon } from '@/src/components/V10Icon';
 
@@ -27,12 +27,7 @@ export default function Index() {
   }, [user, router]);
 
   if (user === undefined || (user && isCustomerRole(user.role))) {
-    return (
-      <View style={[s.splash, { backgroundColor: colors.surfaceInverse }]}>
-        <SplashBackground inverse />
-        <SplashBrand inverse />
-      </View>
-    );
+    return <LaunchSplash />;
   }
 
   if (user && !isCustomerRole(user.role)) {

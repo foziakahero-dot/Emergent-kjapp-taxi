@@ -3,7 +3,7 @@ import { AppState, PanResponder, Pressable, StyleSheet, View, useWindowDimension
 import { useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { LinearGradient } from 'expo-linear-gradient';
+import { SplashBackground } from './SplashArt';
 import { colors, font, useColorTheme } from '@/src/theme';
 import { useReducedMotion } from './Motion';
 import { Text } from './Typography';
@@ -118,15 +118,30 @@ function Turntable({ kind, title, compact }: Props) {
 
 export function StudioHeader({ top, simple = false, kind = 'premium' }: { top: number; simple?: boolean; kind?: StudioKind }) {
   useColorTheme();
-  const {height} = useWindowDimensions();
-  return <View style={{marginHorizontal:-24, paddingTop: Math.max(top+9,22), backgroundColor:'#08080A'}}>
-    <View style={{flexDirection:'row', alignItems:'center', paddingHorizontal:24, gap:10, minHeight:42}}>
-      <BrandBadge size={36}/>
-      <Text maxFontSizeMultiplier={1.3} style={{color:'white',fontFamily:font.extraBold,fontSize:27,letterSpacing:-1.1}}>SNAR</Text>
-      <Text maxFontSizeMultiplier={1.35} style={{color:"#DAE1EF",fontFamily:font.medium,fontSize:13,letterSpacing:2}}>DRIVER</Text>
+  const { height } = useWindowDimensions();
+  const [car, setCar] = useState(false);
+  const small = simple || height < 490;
+  const expanded = car && !small;
+  const ink = expanded ? 'white' : '#FFFFFF';
+  const pad = Math.max(22, top + 8);
+  return <View style={{ marginHorizontal:-24, overflow:'hidden', backgroundColor:expanded ? '#08080A' : colors.bg,
+    minHeight:small ? pad + 60 : expanded ? undefined : Math.max(pad + 160, Math.min(420, height * .42)) }}>
+    {!small && !expanded && <SplashBackground />}
+    <View style={{ flexDirection:'row', alignItems:'center', paddingHorizontal:24, gap:9, paddingTop:pad, paddingBottom:8 }}>
+      <BrandBadge size={40}/>
+      <Text maxFontSizeMultiplier={1.25} style={{color:small ? colors.text : ink,fontFamily:font.extraBold,fontSize:30,letterSpacing:-1.3}}>SNAR</Text>
+      <Text maxFontSizeMultiplier={1.15} style={{color:small ? colors.text : ink, fontFamily:font.medium,fontSize:11,letterSpacing:1.7}}>DRIVER</Text>
+      <View style={{flex:1}} />
+      {!small && <Pressable testID="studio-toggle" accessibilityRole="button" accessibilityState={{expanded}}
+        accessibilityLabel={expanded ? 'Vis Oslo' : 'Vis bil i 360 grader'} onPress={() => setCar(v => !v)}
+        style={{minHeight:46,justifyContent:'center'}}>
+        <View style={{paddingHorizontal:13,paddingVertical:8,borderRadius:20,borderWidth:1,borderColor:'rgba(255,255,255,.5)',backgroundColor:'rgba(10,26,52,.85)'}}>
+          <Text style={{color:'white',fontFamily:font.semibold,fontSize:14}}>{expanded ? 'Oslo' : '360°'}</Text>
+        </View>
+      </Pressable>}
     </View>
-    {simple || height < 490 ? <View style={{height:24}}/> : <VehicleStudio compact kind={kind} title={kind === 'premium' ? 'Premium' : 'SNAR'}/>}
-    <LinearGradient pointerEvents="none" colors={['rgba(8,8,10,0)',colors.bg]} style={{position:'absolute',bottom:0,left:0,right:0,height:simple ? 18 : 28}}/>
+    {expanded && <VehicleStudio compact kind={kind} title={kind === 'premium' ? 'Premium' : 'SNAR'}/>}
+    {!small && <View pointerEvents="none" style={{position:'absolute',bottom:-1,left:0,right:0,height:26,borderTopLeftRadius:32,borderTopRightRadius:32,backgroundColor:colors.bg}}/>}
   </View>;
 }
 

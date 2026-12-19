@@ -1,5 +1,6 @@
 import React from 'react';
 import { View } from 'react-native';
+import { V10Entrance } from './V10Entrance';
 import { Text } from '@/src/components/Typography';
 import { colors, font, useColorTheme } from '@/src/theme';
 import { v10 } from '@/src/components/V10UI';
@@ -15,15 +16,15 @@ export function DriverWeekChart({ days }: { days: { date?: string; income?: numb
       const label = Number.isFinite(date.getTime()) ? date.toLocaleDateString('nb-NO',{weekday:'short',timeZone:'UTC'}).replace('.','') : '—';
       const amount = typeof day.income === 'number' && Number.isFinite(day.income) ? day.income : null;
       const current = index === days.length - 1;
-      return <View key={day.date || index} accessible accessibilityLabel={`${day.date || 'Dag'}, ${amount == null ? 'mangler data' : `${amount} kroner`}`}
+      return <V10Entrance delay={Math.min(6,index)*55} key={day.date || index} accessible accessibilityLabel={`${day.date || 'Dag'}, ${amount == null ? 'mangler data' : `${amount} kroner`}`}
         style={{flex:1, minWidth:0, alignItems:'center', gap:8}}>
-        <View style={{width:'83%', height:104, justifyContent:'flex-end', borderRadius:8, backgroundColor:colors.cardSubtle, overflow:'hidden'}}>
+        <View style={{width:'57%', height:98, justifyContent:'flex-end', borderRadius:18, backgroundColor:colors.cardSubtle, overflow:'hidden'}}>
           {amount == null ? <Text style={[v10.caption,{textAlign:'center'}]}>—</Text> :
-            <View style={{height:amount > 0 ? `${Math.max(3, amount/max*100)}%` : 1, borderRadius:8,
-              backgroundColor:current ? colors.accent : colors.textSecondary}}/>}
+            <View style={{height:amount > 0 ? `${Math.max(3, amount/max*100)}%` : 1, borderRadius:18,
+              backgroundColor:current ? colors.success : colors.textSecondary}}/>}
         </View>
-        <Text maxFontSizeMultiplier={1.3} style={[v10.caption,{fontFamily:font.semibold,color:current ? colors.text : colors.textSecondary}]}>{label}</Text>
-      </View>;
+        <Text maxFontSizeMultiplier={1.3} style={[v10.caption,{fontFamily:font.semibold,color:current ? colors.success : colors.textSecondary}]}>{label}</Text>
+      </V10Entrance>;
     })}
   </View>;
 }

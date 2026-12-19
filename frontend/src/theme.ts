@@ -79,9 +79,9 @@ export const COLOR_THEME_KEY = 'snar_customer_color_theme_v1';
 let systemDark = Appearance?.getColorScheme?.() === 'dark';
 const lightHighContrast: ThemeColors = { ...lightColors, textSecondary: '#26384B', textMuted: '#40536A', line: 'rgba(11,26,44,.35)', lineStrong: 'rgba(11,26,44,.65)' };
 const darkHighContrast: ThemeColors = { ...darkColors, text: '#FFFFFF', textSecondary: '#E1E8F1', textMuted: '#BDCBDC', line: 'rgba(255,255,255,.35)', lineStrong: 'rgba(255,255,255,.65)' };
-const defaultMode: ColorThemeMode = 'dark';
+const defaultMode: ColorThemeMode = 'light';
 function palette(mode: ColorThemeMode) { const dark = mode === 'dark' || (mode === 'system' && systemDark); return getAccessibilityPreferences().highContrast ? dark ? darkHighContrast : lightHighContrast : dark ? darkColors : lightColors; }
-let themeSnapshot: { mode: ColorThemeMode; effective: 'light' | 'dark'; ready: boolean; palette: ThemeColors } = { mode: defaultMode, effective: 'dark', ready: false, palette: palette(defaultMode) };
+let themeSnapshot: { mode: ColorThemeMode; effective: 'light' | 'dark'; ready: boolean; palette: ThemeColors } = { mode: defaultMode, effective: 'light', ready: false, palette: palette(defaultMode) };
 let accessibilitySubscription: (() => void) | undefined;
 let loading: Promise<void> | undefined, saving = false, nativeSubscription: ReturnType<typeof Appearance.addChangeListener> | undefined;
 const themeListeners = new Set<() => void>();
