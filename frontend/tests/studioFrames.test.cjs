@@ -145,8 +145,7 @@ test('actual vehicle sheet consumes the current offer and preserves the review b
   } finally {act(()=>root.unmount())}
 });
 
-test('login keeps the real method gates, clears the model during SMS and requires confirmation',async()=>{
-  const routes=[];
+function loginScreen(routes, otpConfig) {
   const {default:Login}=compile('../app/login.tsx',{
     ...dependencies,
     'react-native':{...dependencies['react-native'], KeyboardAvoidingView:'KeyboardAvoidingView'},
@@ -162,7 +161,7 @@ test('login keeps the real method gates, clears the model during SMS and require
     '@/src/components/AppleSignInButton':{},'@/src/lib/format':{},
     '@/src/lib/api':{authApi:{
       nativeConfig:async()=>({google_enabled:false,apple_enabled:false}),
-      otpConfig:async()=>({enabled:true,signup_enabled:false}),
+      otpConfig,
       otpStart:async()=>({challenge_id:'fixture'}),
     }},
     '@/src/components/SnarWordmark':{SnarWordmark:'Wordmark'},
@@ -170,6 +169,27 @@ test('login keeps the real method gates, clears the model during SMS and require
     '@/src/components/PhoneSignupFields':{},
     '@/src/lib/socialAccountRecovery':{socialProvider:()=>null},
   });
+  return Login;
+}
+
+test('disabled SMS and a failed config load show email without an unusable SMS action',async()=>{
+  for(const otpConfig of [async()=>({enabled:false,signup_enabled:false}), async()=>{throw new Error('offline')}]){
+    const Login=loginScreen([],otpConfig);
+    let tree;
+    await act(async()=>{tree=create(React.createElement(Login))});
+    try{
+      assert.ok(tree.root.findByProps({testID:'login-email'}));
+      assert.ok(tree.root.findByProps({testID:'login-submit'}));
+      assert.equal(tree.root.findAllByProps({testID:'login-phone-submit'}).length,0);
+      assert.equal(tree.root.findAllByProps({testID:'login-switch-method'}).length,0);
+      assert.equal(tree.root.findAllByType('City').length,1);
+    }finally{act(()=>tree.unmount())}
+  }
+});
+
+test('login keeps the real method gates, clears the model during SMS and requires confirmation',async()=>{
+  const routes=[];
+  const Login=loginScreen(routes,async()=>({enabled:true,signup_enabled:false}));
   let tree;
   await act(async()=>{tree=create(React.createElement(Login))});
   const get=testID=>tree.root.findByProps({testID}).props;
