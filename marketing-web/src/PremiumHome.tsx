@@ -48,9 +48,9 @@ export default function PremiumHome() {
             <Link to="/loyvehaver">For løyvehavere</Link>
           </nav>
           <div className="snar-header-actions">
-            <button type="button" className="snar-btn snar-btn-primary" onClick={openBeta}>
+            <Link to="/registrer" className="snar-btn snar-btn-primary">
               Meld interesse
-            </button>
+            </Link>
           </div>
         </div>
       </header>
@@ -62,9 +62,9 @@ export default function PremiumHome() {
             <h1 id="hero-title">Dit du skal.<br />Med SNAR.</h1>
             <p className="snar-lead">Bestill en bil med sjåfør. Se prisestimat, følg sjåføren og betal i appen.</p>
             <div className="snar-actions snar-hero-actions-simple">
-              <button type="button" className="snar-btn snar-btn-primary" onClick={openBeta}>
+              <Link to="/registrer" className="snar-btn snar-btn-primary">
                 Meld interesse for beta <span aria-hidden="true">↗</span>
-              </button>
+              </Link>
               <Link className="snar-text-link" to="/loyvehaver">For løyvehavere →</Link>
             </div>
             <p className="snar-hero-note">En norsk mobilitetsplattform. Oversikt hele veien.</p>
@@ -163,7 +163,7 @@ export default function PremiumHome() {
           <h2 id="beta-heading">Bli blant de første som prøver SNAR.</h2>
           <p>Vi starter med en avgrenset beta i Oslo. Meld interesse for neste testgruppe. Vi kontakter deg når tilgang åpner.</p>
           <div className="snar-actions">
-            <button className="snar-btn snar-btn-primary" type="button" onClick={openBeta}>Meld interesse for beta</button>
+            <Link className="snar-btn snar-btn-primary" to="/registrer">Meld interesse for beta</Link>
             <Link className="snar-text-link" to="/loyvehaver">Er du løyvehaver? →</Link>
             <Link className="snar-text-link" to="/help#faq">Spørsmål om SNAR? →</Link>
           </div>
