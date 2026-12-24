@@ -16,6 +16,7 @@ type FormState = {
   phone: string;
   city: string;
   role: BetaRole;
+  platform: "ios" | "android" | "both";
   website: string;
 };
 
@@ -25,6 +26,7 @@ const initialForm: FormState = {
   phone: "",
   city: "Oslo",
   role: "passenger",
+  platform: "both",
   website: "",
 };
 
@@ -161,6 +163,7 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
           phone: form.phone.trim(),
           city: form.city.trim(),
           role: form.role,
+          platform: form.platform,
           website: form.website,
         }),
       });
@@ -326,6 +329,21 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
                 <option value="fleet_owner">Løyvehaver / flåte</option>
               </select>
             </label>
+            <label>
+              <span>Hvilken mobil bruker du?</span>
+              <select
+                disabled={status === "submitting"}
+                value={form.platform}
+                onChange={(event) =>
+                  setForm({ ...form, platform: event.target.value as FormState["platform"] })
+                }
+              >
+                <option value="ios">iPhone (iOS)</option>
+                <option value="android">Android</option>
+                <option value="both">Begge deler / usikker</option>
+              </select>
+            </label>
+            
             <label className="mk-beta-honeypot" aria-hidden="true">
               <span>Nettside</span>
               <input
