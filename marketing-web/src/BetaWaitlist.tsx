@@ -16,6 +16,7 @@ type FormState = {
   phone: string;
   city: string;
   role: BetaRole;
+  platform: "ios" | "android" | "both";
   website: string;
 };
 
@@ -25,6 +26,7 @@ const initialForm: FormState = {
   phone: "",
   city: "Oslo",
   role: "passenger",
+  platform: "both",
   website: "",
 };
 
@@ -35,10 +37,8 @@ function validate(form: FormState) {
     form.phone.replace(/\D/g, "").length < 8
   )
     return "Skriv inn et gyldig telefonnummer.";
-  if (
-    form.email.trim() &&
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())
-  )
+  if (!form.email.trim()) return "Skriv inn e-postadressen din.";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()))
     return "Skriv inn en gyldig e-postadresse.";
   if (form.city.trim().length < 2) return "Skriv inn byen din.";
   return "";
@@ -161,6 +161,7 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
           phone: form.phone.trim(),
           city: form.city.trim(),
           role: form.role,
+          platform: form.platform,
           website: form.website,
         }),
       });
@@ -285,9 +286,7 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
               />
             </label>
             <label>
-              <span>
-                E-post <small>valgfritt</small>
-              </span>
+              <span>E-post</span>
               <input
                 type="email"
                 autoComplete="email"
@@ -297,6 +296,7 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
                 }
                 disabled={status === "submitting"}
                 maxLength={254}
+                required
               />
             </label>
             <label>
@@ -326,6 +326,21 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
                 <option value="fleet_owner">Løyvehaver / flåte</option>
               </select>
             </label>
+            <label>
+              <span>Hvilken mobil bruker du?</span>
+              <select
+                disabled={status === "submitting"}
+                value={form.platform}
+                onChange={(event) =>
+                  setForm({ ...form, platform: event.target.value as FormState["platform"] })
+                }
+              >
+                <option value="ios">iPhone (iOS)</option>
+                <option value="android">Android</option>
+                <option value="both">Begge deler / usikker</option>
+              </select>
+            </label>
+            
             <label className="mk-beta-honeypot" aria-hidden="true">
               <span>Nettside</span>
               <input

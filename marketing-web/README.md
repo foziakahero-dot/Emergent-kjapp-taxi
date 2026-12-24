@@ -5,6 +5,7 @@ Public website for `kjappapp.no`.
 ## Routes
 
 - `/` — customer-facing SNAR landing page
+- `/registrer` — direct SNAR beta registration page (iOS, Android or both)
 - `/loyvehaver` — løyvehaver/partner information
 - `/loyvehaver/soknad` — controlled partner application + document upload
 
@@ -54,3 +55,7 @@ Optional environment override:
 `VITE_API_BASE_URL=https://api.kjappapp.no/api`
 
 Production backend CORS already includes `https://kjappapp.no`.
+
+## Beta registration
+
+The public registration form reuses the existing SNAR API route `POST /api/marketing/waitlist` and MongoDB collection `beta_waitlist`. It captures role (customer, driver or fleet owner) and mobile platform preference (iOS, Android or both). Existing clients that omit platform remain compatible and default to `both`.

@@ -23,6 +23,7 @@ class MarketingWaitlistRequest(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     city: str = Field(min_length=2, max_length=100)
     role: Literal["passenger", "driver", "fleet_owner"]
+    platform: Literal["ios", "android", "both"] = "both"
     # Honeypot. Real UI leaves this blank.
     website: Optional[str] = Field(default="", max_length=200)
 
@@ -116,6 +117,7 @@ def install_marketing_waitlist(api, db, confirmation=None, require_admin=None, a
             "email": email,
             "city": city,
             "role": body.role,
+            "platform": body.platform,
             "source": "snarapp.no",
             "status": "new",
             "consent_context": "beta_interest",
@@ -127,7 +129,7 @@ def install_marketing_waitlist(api, db, confirmation=None, require_admin=None, a
                 {"identity_key": identity_key},
                 {
                     "$setOnInsert": document,
-                    "$set": {"last_seen_at": now},
+                    "$set": {"last_seen_at": now, "platform": body.platform},
                     "$inc": {"submission_count": 1},
                 },
                 upsert=True,
@@ -138,7 +140,7 @@ def install_marketing_waitlist(api, db, confirmation=None, require_admin=None, a
             await db.beta_waitlist.update_one(
                 {"identity_key": identity_key},
                 {
-                    "$set": {"last_seen_at": now},
+                    "$set": {"last_seen_at": now, "platform": body.platform},
                     "$inc": {"submission_count": 1},
                 },
             )

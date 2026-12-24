@@ -45,6 +45,15 @@ function RouteMetadata() {
       return;
     }
 
+    if (pathname === "/registrer") {
+      setPageSeo({
+        title: "Meld interesse for SNAR beta",
+        description: "Registrer interesse for SNAR beta. Velg om du bruker iPhone, Android eller begge deler, og få beskjed når testgruppen åpner.",
+        canonical: canonical("/registrer"),
+      });
+      return;
+    }
+
     if (pathname === "/help") {
       setPageSeo({
         title: "SNAR | Spørsmål, hjelp og support",

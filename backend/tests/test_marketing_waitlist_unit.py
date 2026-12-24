@@ -67,6 +67,7 @@ def valid_payload(**overrides):
         "email": "ola@example.no",
         "city": "Oslo",
         "role": "passenger",
+        "platform": "both",
         "website": "",
     }
     payload.update(overrides)
@@ -117,6 +118,7 @@ def test_valid_signup_is_idempotent_and_does_not_reveal_duplicate():
     assert stored["phone"] == "+4791234567"
     assert stored["email"] == "ola@example.no"
     assert stored["source"] == "snarapp.no"
+    assert stored["platform"] == "both"
     assert stored["submission_count"] == 2
 
 
@@ -151,3 +153,34 @@ def test_global_rate_limit_is_enforced(monkeypatch):
     assert second.status_code == 429
     assert len(db.beta_waitlist.docs) == 1
 
+
+
+def test_platform_preference_is_saved_and_can_be_updated_on_repeat_signup():
+    client, db = make_client()
+    first = client.post("/api/marketing/waitlist", json=valid_payload(platform="ios"))
+    second = client.post("/api/marketing/waitlist", json=valid_payload(platform="android"))
+
+    assert first.status_code == 201
+    assert second.status_code == 201
+    assert len(db.beta_waitlist.docs) == 1
+    stored = next(iter(db.beta_waitlist.docs.values()))
+    assert stored["platform"] == "android"
+
+
+def test_legacy_signup_defaults_to_both_platforms():
+    client, db = make_client()
+    payload = valid_payload()
+    payload.pop("platform")
+    response = client.post("/api/marketing/waitlist", json=payload)
+
+    assert response.status_code == 201
+    stored = next(iter(db.beta_waitlist.docs.values()))
+    assert stored["platform"] == "both"
+
+
+def test_invalid_platform_is_rejected():
+    client, db = make_client()
+    response = client.post("/api/marketing/waitlist", json=valid_payload(platform="windows"))
+
+    assert response.status_code == 422
+    assert db.beta_waitlist.docs == {}
