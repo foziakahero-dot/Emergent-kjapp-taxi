@@ -1,4 +1,5 @@
-import { Link, Route, Routes } from "react-router-dom";
+import { Link, Route, Routes, useNavigate } from "react-router-dom";
+import BetaWaitlist from "./BetaWaitlist";
 import { ApplyPage } from "./ApplyPage";
 import PremiumHome from "./PremiumHome";
 import { TripSharePage } from "./TripSharePage";
@@ -117,10 +118,20 @@ function PartnerPage() {
   );
 }
 
+function BetaRegistrationPage() {
+  const navigate = useNavigate();
+  return (
+    <div className="snar-page">
+      <BetaWaitlist open onClose={() => navigate("/", { replace: true })} initialRole="passenger" />
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<PremiumHome />} />
+      <Route path="/registrer" element={<BetaRegistrationPage />} />
       <Route path="/loyvehaver" element={<PartnerPage />} />
       <Route path="/loyvehaver/soknad" element={<ApplyPage />} />
       <Route path="/tur/:token" element={<TripSharePage />} />
