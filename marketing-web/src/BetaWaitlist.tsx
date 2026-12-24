@@ -286,7 +286,7 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
             </label>
             <label>
               <span>
-                E-post <small>valgfritt</small>
+                E-post
               </span>
               <input
                 type="email"
