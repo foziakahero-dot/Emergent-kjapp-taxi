@@ -295,7 +295,6 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
                 disabled={status === "submitting"}
                 maxLength={254}
                 required
-                required
               />
             </label>
             <label>
