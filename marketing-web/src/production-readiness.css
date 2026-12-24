@@ -39,3 +39,6 @@
  .mk-cookie-actions{width:100%}
  .mk-cookie-actions button{flex:1}
 }
+
+/* Platform choice in the SNAR beta registration form. */
+.mk-beta-form label:nth-child(6) { grid-column: 1 / -1; }
