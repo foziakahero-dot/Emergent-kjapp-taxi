@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, apiError } from './api';
+import { api, apiError, http } from './api';
 import { useAuth } from './auth';
 import LiveMap from './LiveMap';
 import { Icon } from './snar-ui';
@@ -785,6 +785,9 @@ function RefundModal({ onClose, onDone }: any) {
 }
 
 /* ----------------------------- Support ----------------------------- */
+const supportPriorities = [['kritisk', 'P1 · Kritisk'], ['høy', 'P2 · Høy'], ['normal', 'P3 · Normal'], ['lav', 'P4 · Lav']];
+const supportSources: Record<string, string> = { customer_app: 'Kunde', driver_app: 'Sjåfør' };
+
 export function Support() {
   const [status, setStatus] = useState('open');
   const [priority, setPriority] = useState('');
@@ -792,40 +795,108 @@ export function Support() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [reply, setReply] = useState('');
+  const [note, setNote] = useState('');
+  const retry = React.useRef<{ ticket: string; text: string; id: string } | null>(null);
+  const [onCallPanel, showOnCallPanel] = useState(false);
+  const [deliveryPanel, showDeliveryPanel] = useState(false);
   useEffect(() => { setPage(1); setSelectedId(null); }, [status, priority]);
+  useEffect(() => { setReply(''); setNote(''); setActionError(''); }, [selectedId]);
   const { rows, total, totalPages, loading, err, reload } = usePaged('/admin/support/tickets', { status, priority, page, page_size: PAGE });
+  const settings = useAsync(() => http.get('/admin/support/settings').then(r => r.data));
+  const metrics = useAsync(() => http.get('/admin/support/metrics').then(r => r.data));
+  const delivery = useAsync(() => deliveryPanel ? http.get('/admin/support/delivery').then(r => r.data) : Promise.resolve(null), [deliveryPanel]);
   const ticket = rows.find((t:any) => t.id === selectedId);
-  const setTicket = async (id: string, next: string) => {
+  const run = async (operation: () => Promise<unknown>) => {
     setBusy(true); setActionError('');
-    try { await api.updateTicket(id, { status: next }); reload(); }
+    try { await operation(); reload(); metrics.reload(); }
     catch (e) { setActionError(apiError(e)); }
     finally { setBusy(false); }
   };
+  const update = (body: any) => run(() => api.updateTicket(ticket.id, body));
+  const send = () => run(async () => {
+    const message = reply.trim();
+    const previous = retry.current;
+    const id = previous?.ticket === ticket.id && previous?.text === message ? previous.id : crypto.randomUUID();
+    retry.current = { ticket: ticket.id, text: message, id };
+    await http.post(`/admin/support/tickets/${ticket.id}/messages`, { message, message_id: id });
+    retry.current = null; setReply('');
+  });
+  const changeOnCall = (field: string, value: string) => settings.setData((previous: any) =>
+    ({ ...previous, on_call: { ...previous.on_call, [field]: value || null } }));
+  const stats = metrics.data;
   return <>
-    <PageHead title="Support" sub={`${total} saker`} right={<Btn variant="sm" onClick={reload}>Oppdater</Btn>}/>
+    <PageHead title="SNAR Support Center" sub={`${total} saker`} right={<Btn variant="sm" onClick={() => {reload(); metrics.reload(); delivery.reload();}}>Oppdater</Btn>}/>
     <div className="toolbar">
       <select className="select" aria-label="Filtrer supportsaker" value={status} onChange={e => setStatus(e.target.value)}><option value="all">Alle</option><option value="open">Åpne</option><option value="in_progress">Under arbeid</option><option value="waiting_for_user">Venter bruker</option><option value="resolved">Løste</option><option value="closed">Lukkede</option></select>
-      <select className="select" aria-label="Filtrer etter prioritet" value={priority} onChange={e => setPriority(e.target.value)}><option value="">Alle prioriteter</option><option value="kritisk">Kritiske</option></select>
+      <select className="select" aria-label="Filtrer etter prioritet" value={priority} onChange={e => setPriority(e.target.value)}><option value="">Alle prioriteter</option>{supportPriorities.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+      <Btn variant="sm" onClick={() => showOnCallPanel(!onCallPanel)}>Vaktinnstillinger</Btn>
+      <Btn variant="sm" onClick={() => showDeliveryPanel(!deliveryPanel)}>Varslingslogg</Btn>
     </div>
-    <ErrorBanner msg={err || actionError}/>
+    {stats && <div className="toolbar" aria-label="Supportstatistikk for de siste 30 dagene">
+      <span>Siste 30 dager</span>
+      <span>Gjennomsnittlig første svartid {stats.avg_first_reply_ms == null ? '–' : `${Math.round(stats.avg_first_reply_ms / 60000)} min`}</span>
+      <span>Løsningsgrad {stats.total ? `${Math.round(stats.resolved / stats.total * 100)} %` : '–'}</span>
+    </div>}
+    <ErrorBanner msg={err || actionError || metrics.err}/>
+    {onCallPanel && <Card>
+      <h2 className="card-title">Vaktinnstillinger</h2>
+      <ErrorBanner msg={settings.err}/>
+      {settings.data && <><p>Varslingsmodus {settings.data.delivery_mode}</p><div className="toolbar">
+        {[['primary_id', 'Vaktansvarlig'], ['backup_id', 'Reservevakt'], ['follow_up_id', 'E-postmottaker']].map(([field, label]) =>
+          <label key={field}>{label} <select className="select" value={settings.data.on_call[field] || ''} disabled={busy || !settings.data.can_edit} onChange={e => changeOnCall(field, e.target.value)}>
+            <option value="">Ingen valgt</option>{settings.data.staff.map((person: any) => <option key={person.id} value={person.id}>{person.name}</option>)}
+          </select></label>)}
+        {settings.data.can_edit && <Btn disabled={busy} onClick={() => void run(async () => {
+          await http.put('/admin/support/settings', settings.data.on_call); settings.reload();
+        })}>Lagre</Btn>}
+      </div></>}
+    </Card>}
+    {deliveryPanel && <Card><h2 className="card-title">Siste varsler</h2><ErrorBanner msg={delivery.err}/>
+      {delivery.loading ? <Loader/> : delivery.data?.items?.length ? <ul>{delivery.data.items.map((job: any) =>
+        <li key={job.id}>{fmtDate(job.created_at)} · {job.channel} · {job.status}{job.ticket_id ? ` · ${job.ticket_id}` : ''}</li>)}</ul> : <Empty title="Ingen varsler registrert"/>}
+    </Card>}
     <div className="support-layout">
       <section className="card"><div className="card-head"><h2 className="card-title">Innboks</h2><span className="card-sub">{total} saker</span></div>
         {loading ? <Loader/> : rows.length ? rows.map((t:any) => (
-          <button className={`support-ticket ${selectedId === t.id ? 'selected' : ''}`} key={t.id} onClick={() => setSelectedId(t.id)}>
-            <strong>{t.subject || 'Uten emne'}</strong><span className="cell-sub">{t.category || '—'} · {fmtDate(t.created_at)}</span>
-            <div><Pill status={t.status}/> <Pill status={t.priority === 'kritisk' ? 'cancelled' : undefined} label={t.priority || 'Ukjent prioritet'}/></div>
+          <button disabled={busy} className={`support-ticket ${selectedId === t.id ? 'selected' : ''}`} key={t.id} onClick={() => setSelectedId(t.id)}>
+            <strong>{t.subject || 'Uten emne'}</strong><span className="cell-sub">{supportSources[t.source] || 'Annen kanal'} · {t.category || '–'} · {fmtDate(t.created_at)}</span>
+            <div><Pill status={t.status}/> <Pill status={t.priority === 'kritisk' ? 'cancelled' : undefined} label={supportPriorities.find(([v]) => v === t.priority)?.[1] || 'Ukjent prioritet'}/></div>
           </button>
         )) : <Empty title="Ingen supportsaker"/>}
         <Pagination page={page} totalPages={totalPages} total={total} onPage={(p:number) => {setPage(p);setSelectedId(null);}}/>
       </section>
       <Card>{ticket ? <>
         <h2 className="card-title" style={{marginBottom:16}}>{ticket.subject}</h2>
-        <KV k="Saksnummer" v={<span className="mono">{ticket.id}</span>}/><KV k="Kategori" v={ticket.category}/><KV k="Prioritet" v={ticket.priority}/><KV k="Opprettet" v={fmtDate(ticket.created_at)}/>
+        <KV k="Saksnummer" v={<span className="mono">{ticket.id}</span>}/><KV k="Kategori" v={ticket.category}/><KV k="Opprettet" v={fmtDate(ticket.created_at)}/>
         {ticket.contact_email ? <KV k="Kontakt" v={ticket.contact_email}/> : null}
-        {ticket.trip_id ? <KV k="Tilknyttet tur" v={<Link to={`/trips?q=${encodeURIComponent(ticket.trip_id)}`}>Se tur</Link>}/> : null}
-        <div className="section-title">Status</div><select className="select" aria-label="Endre saksstatus" value={ticket.status} disabled={busy} onChange={e => setTicket(ticket.id,e.target.value)}>{[['open','Åpen'],['in_progress','Under arbeid'],['waiting_for_user','Venter bruker'],['resolved','Løst'],['closed','Lukket']].map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select>
-        {(ticket.description || ticket.message || ticket.body) && <><div className="section-title">Henvendelse</div><p style={{whiteSpace:'pre-wrap',lineHeight:1.7}}>{ticket.description || ticket.message || ticket.body}</p></>}
-      </> : <Empty title="Velg en supportsak" sub="Se sakens detaljer og oppdater status."/>}</Card>
+        {ticket.trip_id ? <KV k="Tilknyttet tur" v={<Link to={`/trips?q=${encodeURIComponent(ticket.trip_id)}`}>{ticket.trip_id}</Link>}/> : null}
+        <div className="toolbar">
+          <select className="select" aria-label="Endre saksstatus" value={ticket.status} disabled={busy} onChange={e => void update({status:e.target.value})}>{[['open','Åpen'],['in_progress','Under arbeid'],['waiting_for_user','Venter bruker'],['resolved','Løst'],['closed','Lukket']].map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select>
+          <select className="select" aria-label="Endre prioritet" value={ticket.priority} disabled={busy} onChange={e => void update({priority:e.target.value})}>{supportPriorities.map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select>
+          <select className="select" aria-label="Tildel medarbeider" value={ticket.assignee_id || ''} disabled={busy || settings.loading} onChange={e => void update({assignee_id:e.target.value || null})}>
+            <option value="">Ikke tildelt</option>{settings.data?.staff.map((person: any) => <option key={person.id} value={person.id}>{person.name}</option>)}
+          </select>
+        </div>
+        {ticket.priority === 'kritisk' && (ticket.acknowledged_at ? <p>Bekreftet mottatt {fmtDate(ticket.acknowledged_at)}</p> :
+          <Btn disabled={busy} onClick={() => void run(() => http.post(`/admin/support/tickets/${ticket.id}/ack`))}>Bekreft mottatt</Btn>)}
+        <div className="section-title">Samtale</div>
+        <p style={{whiteSpace:'pre-wrap'}}>{ticket.description || ticket.message || ticket.body}</p>
+        {ticket.messages?.map((msg: any) => <div key={msg.id}>
+          <span className="cell-sub">{msg.role === 'support' ? 'SNAR' : supportSources[ticket.source]} · {fmtDate(msg.at)}</span>
+          <p style={{whiteSpace:'pre-wrap'}}>{msg.text}</p>
+        </div>)}
+        {supportSources[ticket.source] && <div className="toolbar">
+          <textarea className="input" aria-label="Svar i appen" placeholder="Svar i appen" maxLength={4000} value={reply} onChange={e => setReply(e.target.value)}/>
+          <Btn disabled={busy || !reply.trim()} onClick={() => void send()}>Send svar</Btn>
+        </div>}
+        <div className="section-title">Interne notater</div>
+        {ticket.notes?.map((item: any, index: number) => <div key={index}><span className="cell-sub">{item.by} · {fmtDate(item.at)}</span><p style={{whiteSpace:'pre-wrap'}}>{item.text}</p></div>)}
+        <div className="toolbar">
+          <textarea className="input" aria-label="Internt notat" placeholder="Internt notat" maxLength={4000} value={note} onChange={e => setNote(e.target.value)}/>
+          <Btn disabled={busy || !note.trim()} onClick={() => void run(async () => { await api.updateTicket(ticket.id, {note: note.trim()}); setNote(''); })}>Lagre notat</Btn>
+        </div>
+      </> : <Empty title="Velg en supportsak" sub="Se samtalen og følg opp saken."/>}</Card>
     </div>
   </>;
 }

@@ -141,6 +141,7 @@ export default function RootLayout() {
               <Stack.Screen name="customer-trip-settings" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="support" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="support-chat" options={{ animation: 'slide_from_right' }} />
+              <Stack.Screen name="support-cases" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
             </Stack>
             </GlobalCustomerShell>
@@ -149,7 +150,7 @@ export default function RootLayout() {
           </AuthProvider>
         </QueryClientProvider>
       </SafeAreaProvider>
-      {!launchFinished || !fontReady ? <View testID="launch-overlay" style={[StyleSheet.absoluteFill, { zIndex: 1000, backgroundColor: colors.surfaceInverse }]}><StatusBar style="light" /><LaunchSplash onLayout={() => { if (fontReady) void SplashScreen.hideAsync().catch(() => {}); }} /></View> : null}
+      {!launchFinished || !fontReady ? <View testID="launch-overlay" style={[StyleSheet.absoluteFill, { zIndex: 1000, backgroundColor: colors.surfaceInverse }]}><StatusBar style="dark" /><LaunchSplash onLayout={() => { if (fontReady) void SplashScreen.hideAsync().catch(() => {}); }} /></View> : null}
     </GestureHandlerRootView>
   );
 }

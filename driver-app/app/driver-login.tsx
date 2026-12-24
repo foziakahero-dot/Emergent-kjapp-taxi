@@ -1,4 +1,4 @@
-import { SnarWordmark } from '@/src/components/SnarWordmark';
+import { StudioHeader } from '@/src/components/VehicleStudio';
 import { V10Action, v10 } from '@/src/components/V10UI';
 import { Text, TextInput } from '@/src/components/Typography';
 import React, { useRef, useState } from 'react';
@@ -30,7 +30,7 @@ export default function DriverLogin() {
       await finishLogin(res);
     } catch (e: any) {
       setError(e?.response?.status === 401
-        ? 'E-post, telefonnummer eller passord stemmer ikke med en aktiv sjåførkonto. Bruk sjåførkontoen for dette miljøet.'
+        ? 'Vi finner ingen aktiv sjåførkonto med disse opplysningene. Sjekk brukernavn og passord.'
         : apiError(e));
     }
     finally { busy.current = false; setLoading(false); }
@@ -47,10 +47,10 @@ export default function DriverLogin() {
       router.replace(identityGate ? '/driver-approval' : '/(driver)/home');
   };
   return <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, { paddingTop: Math.max(70, insets.top + 28), paddingBottom: Math.max(40, insets.bottom + 6) }]}>
-      <View style={{ alignItems: 'center', gap: 14 }}><SnarWordmark /><Text style={s.overline}>Driver</Text></View>
-      <Text style={s.title}>{'Velkommen\nsjåfør'}</Text>
-      <Text style={s.subtitle}>Logg inn for å komme i gang og ta imot turer.</Text>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, { paddingBottom: Math.max(40, insets.bottom + 6) }]}>
+      <StudioHeader top={insets.top} />
+      <Text style={s.title}>Klar for neste tur?</Text>
+      <Text style={s.subtitle}>Logg inn med sjåførkontoen din.</Text>
       <View style={s.fields}>
         <View style={s.field}><Icon name="mail" size={20} color={colors.textSecondary} /><TextInput accessibilityLabel="E-post eller telefon" testID="driver-login-identifier" placeholder="E-post eller telefon" autoCapitalize="none" autoCorrect={false} returnKeyType="next" value={identifier} onChangeText={setIdentifier} autoComplete="username" editable={!loading} placeholderTextColor={colors.textMuted} style={s.input} /></View>
         <View style={s.field}><Icon name="lock" size={20} color={colors.textSecondary} /><TextInput accessibilityLabel="Passord" testID="driver-login-password" placeholder="Passord" secureTextEntry={!show} value={password} onChangeText={setPassword} autoComplete="current-password" editable={!loading} placeholderTextColor={colors.textMuted} style={s.input} onSubmitEditing={() => void submit()} returnKeyType="go" />
@@ -71,15 +71,14 @@ export default function DriverLogin() {
 }
 const s = themedStyles(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg }, content: { flexGrow: 1, paddingHorizontal: 24 },
-  overline: { fontFamily: font.semibold, fontSize: 11, lineHeight: 14, letterSpacing: .66, textTransform: 'uppercase', color: colors.textMuted },
-  title: { fontFamily: font.semibold, fontSize: 32, lineHeight: 38, letterSpacing: -.96, marginTop: 28, textAlign: 'center', color: colors.text },
-  subtitle: { fontSize: 14, lineHeight: 20, letterSpacing: -.154, color: colors.textSecondary, marginTop: 10, textAlign: 'center' },
-  fields: { marginTop: 28, gap: 8 },
+  title: { fontFamily: font.bold, fontSize: 33, lineHeight: 39, letterSpacing: -1.25, marginTop: 8, textAlign: 'left', color: colors.text },
+  subtitle: { fontSize: 14, lineHeight: 20, letterSpacing: -.154, color: colors.textSecondary, marginTop: 6, textAlign: 'left' },
+  fields: { marginTop: 20, gap: 10 },
   field: { flexDirection: 'row', alignItems: 'center', minHeight: 60, borderRadius: 16, borderWidth: 1, borderColor: colors.lineStrong, backgroundColor: colors.cardSubtle, gap: 12, paddingHorizontal: 16 },
-  input: { flex: 1, fontSize: 18, lineHeight: 26, paddingVertical: 16, color: colors.text },
+  input: { flex: 1, fontSize: 16, lineHeight: 24, paddingVertical: 16, color: colors.text },
   reveal: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: -12 },
   forgot: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
   forgotText: { fontFamily: font.medium, fontSize: 14, lineHeight: 20, color: colors.textSecondary },
   error: { color: colors.danger, fontSize: 14, lineHeight: 20, marginTop: 12 },
-  footer: { marginTop: 'auto', paddingTop: 32 }, note: { fontSize: 12, lineHeight: 16, color: colors.textMuted, textAlign: 'center' },
+  footer: { marginTop: 'auto', paddingTop: 18 }, note: { fontSize: 12, lineHeight: 16, color: colors.textMuted, textAlign: 'center' },
 }));

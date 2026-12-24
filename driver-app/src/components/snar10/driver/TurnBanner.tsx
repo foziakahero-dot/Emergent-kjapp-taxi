@@ -9,7 +9,7 @@ export function TurnBanner({ dist, street, then, turn, children, style }: { dist
   useColorTheme();
   return <V10Entrance testID="driver-turn-banner" style={[{ position: 'absolute', top: 56, left: 12, right: 12, minHeight: 88, borderRadius: 24, backgroundColor: colors.surfaceInverse, paddingVertical: 16, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 14, boxShadow: colors.elevation2 }, style]}>
     <V10Icon name={turn || 'navigation'} size={40} color={colors.onInverse} />
-    <View style={{ flex: 1 }}><Text style={{ color: colors.onInverse, fontSize: 30, lineHeight: 34, letterSpacing: -.9, fontFamily: font.semibold, fontVariant: ['tabular-nums'] }}>{dist}</Text><Text style={{ color: colors.onInverse, fontFamily: font.semibold, fontSize: 17, lineHeight: 23, opacity: .85 }}>{street}</Text></View>
-    {then ? <Text style={{ fontSize: 12, color: colors.onInverse, opacity: .6, textAlign: 'right' }}>Deretter{'\n'}{then}</Text> : null}{children}
+    <View style={{ flex: 1 }}><Text style={{ color: colors.onInverse, fontSize: 32, lineHeight: 37, letterSpacing: -1, fontFamily: font.bold, fontVariant: ['tabular-nums'] }}>{dist}</Text><Text style={{ color: colors.onInverse, fontFamily: font.semibold, fontSize: 17, lineHeight: 23, opacity: .85 }}>{street}</Text></View>
+    {then ? <Text style={{ fontSize: 12, color: colors.onInverse, opacity: .82, textAlign: 'right' }}>Deretter{'\n'}{then}</Text> : null}{children}
   </V10Entrance>;
 }

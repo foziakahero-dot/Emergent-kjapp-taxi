@@ -1,13 +1,13 @@
 import { Text } from '@/src/components/Typography';
 import React, { useEffect } from 'react';
-import { View } from 'react-native';
+import { View, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/src/context/AuthContext';
 import { colors, font, makeStyles, useColorTheme } from '@/src/theme';
 import { Button } from '@/src/components/ui';
 import DriverApproval from './driver-approval';
-import { SplashAction, SplashBackground, SplashBrand } from '@/src/components/SplashArt';
+import { LaunchSplash, SplashAction, SplashBackground, SplashBrand } from '@/src/components/SplashArt';
 
 export default function Index() {
   useColorTheme();
@@ -26,12 +26,7 @@ export default function Index() {
   }, [user, router]);
 
   if (user === undefined || (user?.role === 'driver' && user?.approved === true)) {
-    return (
-      <View style={[s.splash, { backgroundColor: '#08131F' }]}>
-        <SplashBackground inverse />
-        <SplashBrand inverse label="Driver" />
-      </View>
-    );
+    return <LaunchSplash />;
   }
 
   if (user && (user.role !== 'driver' || user.approved !== true)) {
@@ -80,12 +75,14 @@ export default function Index() {
   }
 
   return (
-    <View style={[s.splash, { backgroundColor: '#08131F', alignItems: 'center' }]} testID="driver-onboarding">
-      <SplashBackground inverse />
-      <SplashBrand inverse label="Driver" />
-      <View style={{ position: 'absolute', bottom: Math.max(40, insets.bottom + 6), left: 24, right: 24, alignItems: 'center' }}>
-        <SplashAction label="Start vakt" onPress={() => router.push('/driver-login')} testID="driver-onboarding-login" />
-      </View>
+    <View style={[s.splash, { backgroundColor: '#08080A', alignItems: 'center' }]} testID="driver-onboarding">
+      <SplashBackground />
+      <ScrollView style={{width:'100%'}} contentContainerStyle={{flexGrow:1,alignItems:'center',justifyContent:'center',paddingTop:insets.top+20,paddingBottom:Math.max(30,insets.bottom+8),gap:24}}>
+        <View style={{flexGrow:1, paddingTop:30, alignItems:'center', width:'100%'}}>
+          <SplashBrand inverse label="Driver" />
+        </View>
+        <SplashAction label="Logg inn som sjåfør" onPress={() => router.push('/driver-login')} testID="driver-onboarding-login" />
+      </ScrollView>
     </View>
   );
 }

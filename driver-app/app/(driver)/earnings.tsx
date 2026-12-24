@@ -1,3 +1,4 @@
+import { Ring } from '@/src/components/snar10/Ring';
 import { EarningsMeter } from '@/src/components/snar10/driver/EarningsMeter';
 import { usePersonalShiftGoal } from '@/src/lib/usePersonalShiftGoal';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -37,10 +38,23 @@ export default function DriverEarnings() {
   return <V10Screen dock testID="driver-earnings-screen">
     <V10Entrance fade>
     {summary.isPending ? <Loader label="Henter bekreftede inntekter…" /> : summary.isError ? <V10State icon="wifiOff" warning title="Kunne ikke hente inntektsdata" body="Sjekk forbindelsen og prøv igjen." action="Prøv igjen" onAction={() => void summary.refetch()} /> : <>
-      <Text style={[v10.overline, { marginTop: 8 }]}>I dag · {new Date().toLocaleDateString('nb-NO', { weekday: 'long' })}</Text>
-      <Text testID="earnings-net" style={{ color: colors.text, fontFamily: font.semibold, fontSize: 48, lineHeight: 62, letterSpacing: -1.68, marginTop: 4, fontVariant: ['tabular-nums'] }}>{kr(income)}</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><V10Badge tone="positive">Bekreftet</V10Badge><Text style={v10.secondary}>Betalte turer{number(data?.bonus) ? ' og opptjent bonus' : ''}</Text></View>
-      <View style={{ flexDirection: 'row', gap: 12, marginTop: 24 }}>
+      <V10Group style={{padding:18, backgroundColor:colors.surfaceRaised, borderRadius:26}}>
+        <View style={{flexDirection:'row',alignItems:'center',gap:12}}>
+        <View style={{flex:1}}>
+        <Text style={v10.overline}>I dag · {new Date().toLocaleDateString('nb-NO', { weekday: 'long' })}</Text>
+      <Text testID="earnings-net" numberOfLines={1} adjustsFontSizeToFit style={{ color: colors.text, fontFamily: font.bold, fontSize: 41, lineHeight: 56, letterSpacing: -1.68, marginTop: 4, fontVariant: ['tabular-nums'] }}>{kr(income)}</Text>
+      <View style={{ flexDirection: 'row', flexWrap:'wrap', alignItems: 'center', gap: 10 }}>{income != null ? <V10Badge tone="positive">Bekreftet</V10Badge> : <V10Badge>Avventer</V10Badge>}<Text style={v10.secondary}>Betalte turer{number(data?.bonus) ? ' og opptjent bonus' : ''}</Text></View>
+        </View>
+        {income!==null && income>=0 && Number.isFinite(Number(goal)) && Number(goal)>0 &&
+          <View accessible accessibilityLabel={`Personlig skiftmål ${Math.round(income / Number(goal) * 100)} prosent`}>
+            <Ring size={96} stroke={8} value={income/Number(goal)}>
+              <Text adjustsFontSizeToFit numberOfLines={1} style={[v10.heading,{color:colors.success,maxWidth:72}]}>{Math.round(income / Number(goal)*100)} %</Text>
+              <Text style={v10.caption}>av målet</Text>
+            </Ring>
+          </View>}
+      </View>
+      </V10Group>
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 18, paddingHorizontal:4 }}>
         <Kpi label="Online" value={minutes !== null ? `${Math.floor(minutes / 60)} t ${minutes % 60}` : '—'} unit="min" />
         <Kpi label="Turer" value={number(data?.trips)?.toLocaleString('nb-NO') || '—'} />
         <Kpi label="Per time" value={hourly !== null ? Math.round(hourly).toLocaleString('nb-NO') : '—'} unit="kr" />

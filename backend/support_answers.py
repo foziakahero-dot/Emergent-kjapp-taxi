@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 
 from bson import ObjectId
 
+from snar_assist import TOPICS, delivery_mode
+
 import httpx
 
 
@@ -22,7 +24,7 @@ FAQ = {
 
 URGENT = re.compile(
     r"\b(?:nød(?:situasjon)?|akutt fare|ulykk(?:e|en)|påkjørt|truet|trusler|vold(?:elig)?|"
-    r"overgrep|overfalt|trakasser(?:t|ing)|bortført|skadet|slår meg|bilen brenner|ikke trygg|usikker på om jeg er trygg|emergency|"
+    r"overgrep|voldtekt|voldtok|overfalt|trakasser(?:t|ing)|bortført|skadet|slår meg|bilen brenner|ikke trygg|usikker på om jeg er trygg|emergency|"
     r"accident|assault(?:ed)?|threat(?:ened|s)?|harassment|injured|unsafe)\b",
     re.IGNORECASE,
 )
@@ -75,25 +77,29 @@ def customer_trip_reply(message, trip):
     return None
 
 
-async def create_case(collection, owner, session, text, *, urgent=False, trip_id=None):
+async def create_case(collection, owner, session, text, *, urgent=False, trip_id=None, topic=None):
     safe_text = redact_message(text)
     # Retries or a second tap on the same case in this chat resolve to one admin ticket.
-    ref = ObjectId(hashlib.sha256(f"{owner['id']}\0{session}\0{trip_id or ''}\0{safe_text}".encode()).hexdigest()[:24])
+    key = [owner["id"], session, trip_id or "", safe_text]
+    if topic:
+        key.append(topic)
+    ref = ObjectId(hashlib.sha256("\0".join(key).encode()).hexdigest()[:24])
+    source = "driver_app" if owner.get("role") == "driver" else "customer_app"
+    created = datetime.now(timezone.utc).isoformat()
     await collection.update_one(
         {"_id": ref},
         {"$setOnInsert": {
-            "subject": "Kritisk henvendelse fra kundeappen" if urgent else "Henvendelse fra kundeappen",
-            "category": "tur" if trip_id else "annet",
-            "priority": "kritisk" if urgent else "normal",
+            "subject": TOPICS["safety" if urgent else topic or "general"],
+            "category": "safety" if urgent else topic or ("tur" if trip_id else "annet"),
+            "priority": "kritisk" if urgent else "høy" if topic == "dispatch" else "normal",
             "status": "open",
             "body": safe_text,
-            "contact_name": owner.get("fullName"),
-            "contact_email": owner.get("email"),
-            "contact": owner.get("email") or owner.get("phone"),
             "created_by": owner["id"],
             "trip_id": trip_id,
-            "source": "customer_app",
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "source": source,
+            "created_at": created,
+            "assist_intake_pending": delivery_mode() != "off",
+            **({"assist_critical_at": created} if urgent else {}),
             "notes": [],
         }},
         upsert=True,
@@ -168,3 +174,59 @@ async def gateway_reply(key, system, collection, owner, session, message_id, tex
         )
         response.raise_for_status()
         return response.json()["choices"][0]["message"]["content"]
+
+
+DRIVER_FAQ = {
+    "active_trip": ("Åpne Cockpit for å se aktivt oppdrag og neste steg. Kontakt driftssentralen hvis du ikke kan fortsette.",
+                    "Open Cockpit for your current ride and next step. Contact dispatch if you cannot continue."),
+    "payout": ("Se Inntekt for registrerte oppgjør. Kontakt driftssentralen for spørsmål om provisjon eller avvik i oppgjøret.",
+               "Open Earnings to review recorded payouts. Contact dispatch for commission questions or payout discrepancies."),
+    "navigation": ("Stopp på et trygt sted før du endrer innstillinger. Sjekk posisjonstilgang og valgt app under Navigasjon.",
+                   "Pull over safely before changing settings. Check location access and your selected navigation app."),
+    "documents": ("Se Profil → Dokumenter for status. Kontakt driftssentralen ved konto- eller dokumentproblemer.",
+                  "Open Profile → Documents for your status. Contact dispatch for account or document issues."),
+}
+CUSTOMER_FAQ = {
+    "fare": (FAQ["hvordan fungerer fastpris"], FAQ["how does fixed pricing work"]),
+    "lost_item": (FAQ["jeg glemte noe i bilen"], FAQ["i left something in the car"]),
+    "destination": (FAQ["endre destinasjon underveis"], FAQ["change destination during a trip"]),
+    "refund": (FAQ["refusjon og klage på en tur"], FAQ["refunds and trip complaints"]),
+}
+EN_TRIP = {
+    "searching": "We are looking for a driver.", "booking": "We are looking for a driver.",
+    "driver_on_way": "The driver is on the way to pickup.",
+    "at_pickup": "The driver is at pickup.", "in_trip": "The ride is in progress.",
+    "arrived": "The ride has reached its destination.", "completed": "The ride is complete.",
+    "rated": "The ride is complete.", "cancelled": "The ride was cancelled.",
+    "cancelled_by_driver": "The ride was cancelled by the driver.",
+}
+PAYMENT_QUESTION = re.compile(r"\b(?:betalingsstatus|er turen betalt|betalte jeg|payment status|did i pay|was .* paid)\b", re.I)
+PAYMENT = {
+    "paid": ("Betalingen er registrert som betalt.", "The payment is recorded as paid."),
+    "failed": ("Betalingen er registrert som mislykket.", "The payment is recorded as failed."),
+    "requires_action": ("Betalingen krever en handling i appen.", "The payment requires action in the app."),
+    "cash_due": ("Kontantbetaling venter på bekreftelse.", "Cash payment is awaiting confirmation."),
+    "expired": ("Betalingsforespørselen er utløpt.", "The payment request has expired."),
+}
+
+
+def trip_reply(message, trip, english):
+    if trip and PAYMENT_QUESTION.search(message):
+        return PAYMENT.get(trip.get("payment_status"), (
+            "Betalingen er foreløpig ikke bekreftet. Se turen for oppdatert status.",
+            "Payment is awaiting confirmation. Open the ride for current status.",
+        ))[english]
+    if trip and (TRIP_STATUS_QUESTION.search(message) or message.lower().strip(" ?.!")
+                 in {"trip status", "ride status", "status på oppdraget"}):
+        return (EN_TRIP if english else TRIP_STATUS).get(trip.get("status"))
+    return None
+
+
+def approved_reply(key, driver, english):
+    entries = DRIVER_FAQ if driver else CUSTOMER_FAQ
+    return entries.get(key, (
+        ("Send spørsmålet til driftssentralen for oppfølging." if driver
+         else "Send spørsmålet til kundestøtte for oppfølging."),
+        ("Send your question to dispatch for follow-up." if driver
+         else "Send your question to customer support for follow-up."),
+    ))[english]

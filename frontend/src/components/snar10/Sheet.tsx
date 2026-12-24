@@ -10,7 +10,7 @@ export function SheetFrame({ style, children, ...props }: ViewProps) {
   useColorTheme();
   return <V10Entrance {...props} sheet style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '82%',
     borderTopLeftRadius: sheet.radius, borderTopRightRadius: sheet.radius, backgroundColor: colors.surface,
-    boxShadow: colors.elevation3, overflow: 'hidden' }, style]}>
+    boxShadow: colors.elevation3, borderTopWidth: 1, borderColor: colors.line, overflow: 'hidden' }, style]}>
     <FigmaGradient angle={165} colors={[colors.surfaceRaised, colors.surface]} style={StyleSheet.absoluteFill} pointerEvents="none" />
     {children}
   </V10Entrance>;

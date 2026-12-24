@@ -18,8 +18,8 @@ export function PositionDot() {
   }, [pulse, reduced]);
   return <View style={{ width: 22, height: 22 }}>
     <Animated.View style={{ position: 'absolute', inset: 0, opacity: reduced ? 1 : pulse.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0] }), transform: [{ scale: reduced ? 1 : pulse.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.9] }) }] }}>
-      <Svg width={22} height={22}><Defs><RadialGradient id={id}><Stop offset="0" stopColor="#FF0000" stopOpacity={0.35} /><Stop offset="0.7" stopColor="#FF0000" stopOpacity={0} /></RadialGradient></Defs><Circle cx={11} cy={11} r={11} fill={`url(#${id})`} /></Svg>
+      <Svg width={22} height={22}><Defs><RadialGradient id={id}><Stop offset="0" stopColor="#2988FF" stopOpacity={0.6} /><Stop offset="0.7" stopColor="#2988FF" stopOpacity={0} /></RadialGradient></Defs><Circle cx={11} cy={11} r={11} fill={`url(#${id})`} /></Svg>
     </Animated.View>
-    <View style={{ position: 'absolute', inset: 6, borderRadius: 99, backgroundColor: '#FF0000', borderWidth: 2, borderColor: '#FFFFFF', boxShadow: '0 0 8px rgba(255,0,0,0.6)' }} />
+    <View style={{ position: 'absolute', inset: 2, borderRadius: 99, backgroundColor: '#2988FF', borderWidth: 3, borderColor: '#FFFFFF', boxShadow: '0 0 8px rgba(41,136,255,0.67)' }} />
   </View>;
 }

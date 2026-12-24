@@ -167,6 +167,8 @@ export default function RootLayout() {
               <Stack.Screen name="driver-earnings-report" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="driver-account" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="driver-settings" options={{ animation: 'slide_from_right' }} />
+              <Stack.Screen name="driver-assist" options={{ animation: 'slide_from_right' }} />
+              <Stack.Screen name="driver-support-cases" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="driver-approval" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="driver-identity" options={{ animation: 'slide_from_right' }} />
               <Stack.Screen name="driver-trip/[tripId]" options={{ animation: 'slide_from_right' }} />

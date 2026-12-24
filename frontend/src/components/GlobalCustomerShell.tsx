@@ -12,6 +12,7 @@ import { useColorTheme } from '@/src/theme';
 const routes = ['home', 'history', 'profile'].map(name => ({ name, key: `global-${name}` }));
 const titles = ['Hjem', 'Turer', 'Konto'];
 const authScreens = new Set(['index', 'login', 'register', 'forgot-password', 'reset-password', 'legal-consent', 'permissions', 'profile-setup']);
+const focusScreens = new Set(['support-chat', 'support-cases']);
 const islandTripStatuses = new Set(['payment_authorizing', 'searching', 'booking', 'driver_on_way', 'at_pickup', 'in_trip']);
 
 type ActiveTripSummary = {
@@ -56,7 +57,7 @@ export function GlobalCustomerShell({ children }: { children: React.ReactNode })
   const first = String(segments[0] || 'index');
   const customer = user && (!user.role || ['user', 'customer'].includes(user.role));
   const visible = !!customer && user?.legal_accepted === true && first !== '(app)' && !authScreens.has(first);
-  const canShowIsland = !!customer && user?.legal_accepted === true && !authScreens.has(first) && first !== 'booking';
+  const canShowIsland = !!customer && user?.legal_accepted === true && !authScreens.has(first) && first !== 'booking' && !focusScreens.has(first);
   const activeTripQuery = useQuery<ActiveTripSummary | null>({
     queryKey: ['customer-active-trip', user?.id],
     queryFn: async () => {

@@ -1,7 +1,9 @@
 import { DriverDock } from './DriverDock';
 import { Dock } from './snar10/Dock';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState, type RefObject } from 'react';
-import { View } from 'react-native';
+import { Animated, Easing, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { useReducedMotion } from './Motion';
 import { BlurTargetView } from 'expo-blur';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { colors, useColorTheme } from '@/src/theme';
@@ -24,7 +26,23 @@ export function TabScene({ routeKey, children }: { routeKey: string; children: R
   const target = useRef<View>(null);
   const { registerTarget } = useContext(Visibility);
   useEffect(() => { registerTarget(routeKey, target); return () => registerTarget(routeKey); }, [registerTarget, routeKey]);
-  return <BlurTargetView ref={target} style={{ flex: 1, backgroundColor: colors.bg }}>{children}</BlurTargetView>;
+  const reduced = useReducedMotion();
+  const reveal = useRef(new Animated.Value(1)).current;
+  useFocusEffect(useCallback(() => {
+    if (reduced) { reveal.setValue(1); return; }
+    reveal.setValue(0);
+    const motion = Animated.timing(reveal, {
+      toValue:1, duration:320, easing:Easing.out(Easing.cubic), useNativeDriver:true,
+    });
+    motion.start();
+    return () => { motion.stop(); reveal.setValue(1); };
+  }, [reduced, reveal]));
+  return <BlurTargetView ref={target} style={{ flex: 1, backgroundColor: colors.bg }}>
+    <Animated.View style={{flex:1, opacity:reveal.interpolate({inputRange:[0,1],outputRange:[.66,1]}),
+      transform:[{translateX:reveal.interpolate({inputRange:[0,1],outputRange:[18,0]})}]}}>
+      {children}
+    </Animated.View>
+  </BlurTargetView>;
 }
 export function useHideTabBar(hidden: boolean) {
   const { setHidden } = useContext(Visibility);

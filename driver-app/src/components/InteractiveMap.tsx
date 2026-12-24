@@ -1,3 +1,4 @@
+import { StopGlyph } from './PointMarker';
 import { DriverVehicleMarker } from './DriverVehicleMarker';
 import { DriverMapControls } from './DriverMapControls';
 import type { DemandCell } from '@/src/lib/demand';
@@ -280,8 +281,9 @@ export function InteractiveMap({
             {demand.map((cell, index) => <Circle key={`demand-${index}`} cx={sx(cell.lng)} cy={sy(cell.lat)} r={12 + cell.weight * 30} fill={colors.accent} opacity={.12 + cell.weight * .18} />)}
             {routeLine ? (
               <>
-                <Polyline points={routeLine} fill="none" stroke={colors.route} strokeOpacity={0.24} strokeWidth={10} strokeLinecap="round" strokeLinejoin="round" />
-                <Polyline points={routeLine} fill="none" stroke={colors.route} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
+                <Polyline points={routeLine} fill="none" stroke={colors.route} strokeOpacity={.18} strokeWidth={14} strokeLinecap="round" strokeLinejoin="round" />
+                <Polyline points={routeLine} fill="none" stroke={colors.bg} strokeOpacity={.94} strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" />
+                <Polyline points={routeLine} fill="none" stroke={colors.route} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" />
               </>
             ) : null}
 
@@ -292,25 +294,14 @@ export function InteractiveMap({
             ))}
 
 
-            {pickup ? (
-              <G>
-                <Circle cx={sx(pickup.lng)} cy={sy(pickup.lat)} r={10} fill={colors.accentSoft} />
-                <Circle cx={sx(pickup.lng)} cy={sy(pickup.lat)} r={5.5} fill={colors.accent} />
-                <Circle cx={sx(pickup.lng)} cy={sy(pickup.lat)} r={2} fill={colors.accentOn} />
-              </G>
-            ) : null}
+            {pickup ? <StopGlyph kind="pickup" x={sx(pickup.lng)} y={sy(pickup.lat)} /> : null}
 
-            {dropoff ? (
-              <G>
-                <Rect x={sx(dropoff.lng) - 7} y={sy(dropoff.lat) - 7} width={14} height={14} rx={3} fill={colors.bg} stroke={colors.route} strokeWidth={2.5} />
-                <Rect x={sx(dropoff.lng) - 2.5} y={sy(dropoff.lat) - 2.5} width={5} height={5} fill={colors.text} />
-              </G>
-            ) : null}
+            {dropoff ? <StopGlyph kind="dropoff" x={sx(dropoff.lng)} y={sy(dropoff.lat)} /> : null}
 
-            {user ? (
+            {user && !activeCar ? (
               <G>
-                <Circle cx={sx(user.lng)} cy={sy(user.lat)} r={22} fill="rgba(255,0,0,0.16)" />
-                <Circle cx={sx(user.lng)} cy={sy(user.lat)} r={9} fill={colors.accent} stroke="#FFFFFF" strokeWidth={2.5} />
+                <Circle cx={sx(user.lng)} cy={sy(user.lat)} r={22} fill="rgba(39,136,255,0.28)" />
+                <Circle cx={sx(user.lng)} cy={sy(user.lat)} r={9} fill="#2988FF" stroke="#FFFFFF" strokeWidth={2.5} />
                 <Circle cx={sx(user.lng)} cy={sy(user.lat)} r={3} fill="#FFFFFF" />
                 <SvgText x={sx(user.lng)} y={sy(user.lat) - 18} fill={colors.text} fontSize="11" fontWeight="700" textAnchor="middle">Du er her</SvgText>
               </G>

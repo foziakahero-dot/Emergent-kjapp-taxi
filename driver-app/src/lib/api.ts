@@ -189,3 +189,14 @@ export const driverApi = {
   },
 };
 
+
+export const driverSupportApi = {
+  chat: (message: string, session_id: string, topic?: string) =>
+    api.post('/ai/chat', { message, session_id, topic, language: 'nb' }).then(r => r.data),
+  createCase: (message: string, session_id: string, topic: string) =>
+    api.post('/support/cases', { message, session_id, topic }).then(r => r.data),
+  cases: (page: number) => api.get('/support/cases', { params: { page } }).then(r => r.data),
+  case: (id: string) => api.get(`/support/cases/${id}`).then(r => r.data),
+  reply: (id: string, message: string, message_id: string) =>
+    api.post(`/support/cases/${id}/messages`, { message, message_id }).then(r => r.data),
+};

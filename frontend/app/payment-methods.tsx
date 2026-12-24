@@ -1,3 +1,4 @@
+import { BrandLines } from '@/src/components/BrandLines';
 import { WebWalletSetup } from '@/src/components/WebWalletSetup';
 import { ApplePaySetupButton } from '@/src/components/ApplePaySetupButton';
 import { GooglePaySetupButton } from '@/src/components/GooglePaySetupButton';
@@ -139,9 +140,10 @@ export default function PaymentMethods() {
     {isLoading ? <Loader /> : isError ? <V10State warning icon="wifiOff" title="Kunne ikke hente betalingsmåter" body="Prøv igjen for å se de lagrede kortene dine." action="Prøv igjen" onAction={() => void refetch()} /> : <>
       {notice ? <Text accessibilityLiveRegion="polite" testID="pm-notice" style={[v10.secondary, { marginBottom: 12, color: colors.success }]}>{notice}</Text> : null}
       {error ? <Text accessibilityRole="alert" testID="pm-error" style={[v10.secondary, { marginBottom: 12, color: colors.danger }]}>{error}</Text> : null}
-      {primary ? <FigmaGradient angle={135} colors={['#0b1a2c', '#1c3350']} style={{ height: 180, borderRadius: 24, padding: 20, justifyContent: 'space-between', overflow: 'hidden', boxShadow: colors.elevation2 }} testID="payment-primary-card">
+      {primary ? <FigmaGradient angle={135} colors={['#070D19', '#1F2D47', '#81152F']} style={{ minHeight: 190, gap:20, borderWidth:1, borderColor:colors.lineStrong, borderRadius: 24, padding: 20, justifyContent: 'space-between', overflow: 'hidden', boxShadow: colors.elevation2 }} testID="payment-primary-card">
+        <BrandLines color="#FFB2B8"/>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: '#fff', opacity: .7, fontSize: 13 }}>{primary.wallet === 'google_pay' ? 'Google Pay for bestilling' : primary.wallet === 'apple_pay' ? 'Apple Pay for bestilling' : 'Kort for bestilling'}</Text><Text style={{ color: '#fff', fontFamily: font.bold, fontStyle: 'italic', fontSize: 20 }}>{String(primary.label || primary.type || 'Kort').toUpperCase()}</Text></View>
-        <Text style={{ color: '#fff', fontFamily: font.medium, fontSize: 20, letterSpacing: 2.4, fontVariant: ['tabular-nums'] }}>•••• •••• •••• {primary.last4 || '—'}</Text><Text style={{ color: '#fff', opacity: .7, fontSize: 13 }}>{expiry ? `Utløper ${expiry}` : 'Verifisert av Stripe'}</Text>
+        <Text style={{ color: '#fff', fontFamily: font.medium, fontSize: 19, letterSpacing: 1.25, fontVariant: ['tabular-nums'] }}>•••• •••• •••• {primary.last4 || '—'}</Text><Text style={{ color: '#fff', opacity: .7, fontSize: 13 }}>{expiry ? `Utløper ${expiry}` : 'Verifisert av Stripe'}</Text>
       </FigmaGradient> : <V10State icon="payment" title="Ingen verifiserte kort" body={nativeConfig?.cash_enabled === true ? 'Legg til et kort, eller velg kontant som foretrukket betaling over.' : 'Legg til og verifiser et kort før du bestiller en tur.'} />}
       {primary ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}><V10Badge tone="positive">Verifisert</V10Badge>{removeButton(primary)}</View> : null}
       {others.length ? <V10Section title="Andre kort"><V10Group>{others.map((method: any, index: number) => <V10Row key={method.id} border={index > 0} icon="payment" title={`${method.label || method.type || 'Kort'}${method.last4 ? ` ·· ${method.last4}` : ''}`} subtitle={verified(method) ? 'Trykk for å bruke til neste tur' : 'Bekreft kortet før du bestiller'} onPress={verified(method) ? () => void selectDefault(method.id) : undefined} disabled={busy} right={removeButton(method)} testID={`pm-${method.id}`} />)}</V10Group></V10Section> : null}

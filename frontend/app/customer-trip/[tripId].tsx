@@ -38,7 +38,7 @@ export default function CustomerTripDetail() {
         {trip.driver?.car || trip.driver?.plate ? <V10Row border={!!trip.driver?.name} icon="vehicle" title={trip.driver.car || 'Kjøretøy'} subtitle={trip.driver.plate} /> : null}
         <V10Row border icon="payment" title={kr(trip.price)} subtitle={trip.payment_status === 'paid' ? 'Betalt' : live ? 'Avtalt pris' : 'Betaling ikke bekreftet'} />
         <V10Row border icon={live ? 'trip' : 'receipt'} title={live ? 'Åpne aktiv tur' : 'Kvittering'} onPress={() => router.push(live ? `/booking/${trip.trip_id}` : `/receipt/${trip.trip_id}?view=receipt`)} testID="customer-trip-receipt" />
-        <V10Row border icon="help" title="Hjelp med denne turen" onPress={() => router.push('/support')} testID="customer-trip-support" />
+        <V10Row border icon="help" title="Hjelp med denne turen" onPress={() => router.push({ pathname: '/support', params: { tripId } })} testID="customer-trip-support" />
       </V10Group>
     </>}
   </V10Screen>;

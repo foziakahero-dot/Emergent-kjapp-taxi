@@ -1,7 +1,7 @@
 import { DriverVehicleMarker } from './DriverVehicleMarker';
 import { DriverMapControls } from './DriverMapControls';
 import type { DemandCell } from '@/src/lib/demand';
-import { MapCar, PositionDot } from '@/src/components/MapMarkers';
+import { MapCar } from '@/src/components/MapMarkers';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleProp, View, ViewStyle } from 'react-native';
 import Mapbox, {
@@ -13,7 +13,7 @@ import Mapbox, {
   ShapeSource,
   StyleImport,
 } from '@rnmapbox/maps';
-import Svg, { Circle, Rect } from 'react-native-svg';
+import { PointMarker } from './PointMarker';
 import { colors, useColorTheme } from '@/src/theme';
 import { useSmoothPosition } from './useSmoothPosition';
 import { InteractiveMap as RasterInteractiveMap } from './InteractiveMap';
@@ -44,26 +44,6 @@ type Props = {
   interactive?: boolean;
   navigationFollow?: boolean;
 };
-
-function PointMarker({ kind }: { kind: 'pickup' | 'dropoff' | 'user' }) {
-  useColorTheme();
-  if (kind === 'dropoff') {
-    return (
-      <Svg width={32} height={32} viewBox="0 0 32 32">
-        <Rect x={8} y={8} width={16} height={16} rx={4} fill={colors.bg} stroke={colors.route} strokeWidth={3} />
-        <Rect x={13} y={13} width={6} height={6} fill={colors.text} />
-      </Svg>
-    );
-  }
-  if (kind === 'user') return <PositionDot />;
-  return (
-    <Svg width={32} height={32} viewBox="0 0 32 32">
-      <Circle cx={16} cy={16} r={12} fill={colors.accentSoft} />
-      <Circle cx={16} cy={16} r={7} fill={colors.accent} />
-      <Circle cx={16} cy={16} r={2.5} fill={colors.accentOn} />
-    </Svg>
-  );
-}
 
 export function MapboxInteractiveMap({
   pickup,
@@ -227,11 +207,11 @@ export function MapboxInteractiveMap({
           id="basemap"
           existing
           config={{
-            lightPreset: theme.effective === 'dark' ? 'dusk' : 'day',
-            theme: 'default',
+            lightPreset: theme.effective === 'dark' ? 'night' : 'day',
+            theme: 'monochrome',
             show3dObjects: true,
             show3dBuildings: true,
-            show3dLandmarks: false,
+            show3dLandmarks: true,
             show3dTrees: false,
             showPlaceLabels: true,
             showPointOfInterestLabels: false,
@@ -252,19 +232,25 @@ export function MapboxInteractiveMap({
               slot="top"
               style={{
                 lineColor: colors.route,
-                lineWidth: 12,
-                lineOpacity: 0.22,
+                lineWidth: 16,
+                lineBlur: 5,
+                lineOpacity: 0.38,
                 lineCap: 'round',
                 lineJoin: 'round',
               }}
+            />
+            <LineLayer
+              id="snar-route-casing"
+              slot="top"
+              style={{ lineColor: colors.bg, lineWidth: 9, lineOpacity: .92, lineCap: 'round', lineJoin: 'round' }}
             />
             <LineLayer
               id="kjapp-route-line"
               slot="top"
               style={{
                 lineColor: colors.route,
-                lineWidth: 5,
-                lineOpacity: 0.98,
+                lineWidth: 6,
+                lineOpacity: 1,
                 lineCap: 'round',
                 lineJoin: 'round',
               }}
@@ -296,7 +282,7 @@ export function MapboxInteractiveMap({
           </MarkerView>
         ) : null}
 
-        {user ? (
+        {user && !activeCar ? (
           <MarkerView coordinate={[user.lng, user.lat]} allowOverlap>
             <PointMarker kind="user" />
           </MarkerView>

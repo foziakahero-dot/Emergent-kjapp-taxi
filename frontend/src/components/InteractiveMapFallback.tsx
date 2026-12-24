@@ -1,3 +1,4 @@
+import { StopGlyph } from './PointMarker';
 import { Text } from '@/src/components/Typography';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, PanResponder, Platform, Pressable, StyleProp, View, ViewStyle } from 'react-native';
@@ -269,7 +270,8 @@ export function InteractiveMap({
           <Svg width={w} height={h} style={{ position: 'absolute', top: 0, left: 0 }} pointerEvents="none">
             {routeLine ? (
               <>
-                <Polyline points={routeLine} fill="none" stroke={colors.accent} strokeOpacity={0.30} strokeWidth={11} strokeLinecap="round" strokeLinejoin="round" />
+                <Polyline points={routeLine} fill="none" stroke={colors.route} strokeOpacity={.18} strokeWidth={14} strokeLinecap="round" strokeLinejoin="round" />
+                <Polyline points={routeLine} fill="none" stroke={colors.bg} strokeOpacity={.94} strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" />
                 <Polyline points={routeLine} fill="none" stroke={colors.accent} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
               </>
             ) : null}
@@ -289,20 +291,9 @@ export function InteractiveMap({
               </>
             ) : null}
 
-            {pickup ? (
-              <G>
-                <Circle cx={sx(pickup.lng)} cy={sy(pickup.lat)} r={10} fill={colors.accentSoft} />
-                <Circle cx={sx(pickup.lng)} cy={sy(pickup.lat)} r={5.5} fill={colors.accent} />
-                <Circle cx={sx(pickup.lng)} cy={sy(pickup.lat)} r={2} fill={colors.accentOn} />
-              </G>
-            ) : null}
+            {pickup ? <StopGlyph kind="pickup" x={sx(pickup.lng)} y={sy(pickup.lat)} /> : null}
 
-            {dropoff ? (
-              <G>
-                <Rect x={sx(dropoff.lng) - 7} y={sy(dropoff.lat) - 7} width={14} height={14} rx={3} fill={colors.bg} stroke={colors.accent} strokeWidth={2.5} />
-                <Rect x={sx(dropoff.lng) - 2.5} y={sy(dropoff.lat) - 2.5} width={5} height={5} fill={colors.text} />
-              </G>
-            ) : null}
+            {dropoff ? <StopGlyph kind="dropoff" x={sx(dropoff.lng)} y={sy(dropoff.lat)} /> : null}
           </Svg>
 
           <Text style={{ position: 'absolute', bottom: 2, left: 6, fontSize: 8, color: colors.textMuted, pointerEvents: 'none' }}>{ATTRIB}</Text>
