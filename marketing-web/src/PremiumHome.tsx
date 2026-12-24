@@ -46,6 +46,7 @@ export default function PremiumHome() {
             <a href="#how">Slik fungerer det</a>
             <a href="#features">SNAR Assist</a>
             <Link to="/loyvehaver">For løyvehavere</Link>
+            <Link to="/registrer">Registrer</Link>
           </nav>
           <div className="snar-header-actions">
             <button type="button" className="snar-btn snar-btn-primary" onClick={openBeta}>
