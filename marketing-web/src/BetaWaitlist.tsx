@@ -1,4 +1,4 @@
-                required\nimport { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 export type BetaRole = "passenger" | "driver" | "fleet_owner";
@@ -294,6 +294,7 @@ export default function BetaWaitlist({ open, onClose, returnFocusTo, initialRole
                 }
                 disabled={status === "submitting"}
                 maxLength={254}
+                required
                 required
               />
             </label>
