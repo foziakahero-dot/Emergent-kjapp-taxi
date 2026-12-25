@@ -55,6 +55,7 @@ http.interceptors.response.use(
 export const apiError = (e: any) => {
   const d = e?.response?.data?.detail;
   if (typeof d === 'string') return d;
+  if (Array.isArray(d)) return d.map((x: any) => x?.msg || String(x)).join('. ') || 'Ugyldig inndata';
   return e?.message || 'Noe gikk galt';
 };
 
@@ -280,6 +281,7 @@ export const api = {
   login: (email: string, password: string) =>
     http.post('/auth/login', { email, password }).then((r) => r.data),
   me: () => http.get('/auth/me').then((r) => r.data),
+  logout: () => http.post('/auth/logout').then((r) => r.data),
   verify2fa: (twofa_token: string, code: string) =>
     http.post('/auth/2fa/verify-login', { twofa_token, code }).then((r) => r.data),
   twofaSetup: () => http.post('/auth/2fa/setup').then((r) => r.data),

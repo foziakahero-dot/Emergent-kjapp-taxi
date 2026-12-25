@@ -142,16 +142,15 @@ test('approval sends the selected commission and notes, retains one-time result 
   const p = await visit(t, (url, req) => {
     if (url.pathname === queue) return approval ? list() : list(row('A'));
     if (url.pathname === queue + '/A') return ok(row('A'));
-    if (url.pathname === queue + '/A/approve' && req.method() === 'POST') { approval = req.postDataJSON(); return ok({ fleet_id: 'test-fleet', temp_password: 'test-only', confirmation_email_status: 'queued' }); }
+    if (url.pathname === queue + '/A/approve' && req.method() === 'POST') { approval = req.postDataJSON(); return ok({ fleet_id: 'test-fleet', confirmation_email_status: 'queued' }); }
   });
   await open(p, 'A'); await p.getByLabel('Serviceavgift ved godkjenning').fill('12.5');
   await p.getByPlaceholder('Notat til søker (valgfritt)').fill('Testnotat');
   await p.getByRole('button', { name: 'Godkjenn løyvehaver' }).click();
   await empty(p).waitFor();
   assert.deepEqual(approval, { review_notes: 'Testnotat', commission_rate: 0.125 });
-  const password = p.getByLabel('Midlertidig passord til ny løyvehaver');
-  assert.equal(await password.inputValue(), 'test-only'); assert.equal(await password.getAttribute('type'), 'password');
-  await p.getByRole('button', { name: 'Lukk', exact: true }).click(); assert.equal(await password.count(), 0);
+  // P0: temporary passwords never leave the server; no password field is shown.
+  assert.equal(await p.getByLabel('Midlertidig passord til ny løyvehaver').count(), 0);
 });
 
 test('mobile admin can enroll before opening the protected route and scroll the full menu', async t => {

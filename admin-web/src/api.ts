@@ -38,8 +38,11 @@ http.interceptors.response.use(
 );
 
 export const apiError = (e: any) => {
-  if (e?.response?.status === 404) return 'Denne delen er ikke aktivert i produksjons-API-et ennå.';
-  return e?.response?.data?.detail || e?.message || 'Noe gikk galt';
+  const d = e?.response?.data?.detail;
+  if (typeof d === 'string') return d;
+  if (Array.isArray(d)) return d.map((x: any) => x?.msg || String(x)).join('. ') || 'Ugyldig inndata';
+  if (e?.response?.status === 404) return 'Fant ikke ressursen (404).';
+  return e?.message || 'Noe gikk galt';
 };
 
 const encodeStoragePath = (path: string) =>

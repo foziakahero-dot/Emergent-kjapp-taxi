@@ -118,7 +118,7 @@ function GlobalSearch() {
 
 function Shell() {
   const { user, logout } = useAuth();
-  const can = (perm: string) => user?.role === 'superadmin' || user?.permissions == null || user.permissions.includes(perm);
+  const can = (perm: string) => user?.role === 'superadmin' || (Array.isArray(user?.permissions) && user.permissions.includes(perm));
   const gate = (perm: string, node: React.ReactNode, superadminOnly = false) => {
     const allowed = superadminOnly ? user?.role === 'superadmin' : can(perm);
     return allowed ? node : <div className="error-banner" role="alert">Du har ikke tilgang til denne delen av administrasjonspanelet.</div>;
@@ -141,8 +141,7 @@ function Shell() {
               .filter((it: any) => {
                 if (it.superadminOnly && user?.role !== 'superadmin') return false;
                 if (!it.perm || user?.role === 'superadmin') return true;
-                if (user?.permissions == null) return true; // legacy admin keeps existing access
-                return user.permissions.includes(it.perm);
+                return Array.isArray(user?.permissions) && user.permissions.includes(it.perm);
               })
               .map((it: any) => (
               <NavLink onClick={() => setMobileOpen(false)} key={it.to} to={it.to} end={it.end}

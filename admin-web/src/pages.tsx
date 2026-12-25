@@ -990,6 +990,9 @@ export function Settings() {
   };
 
   const save = async () => {
+    if (err || !data) { setMsg('Innstillingene er ikke lastet. Last siden på nytt før du publiserer.'); return; }
+    const commPct = Number(comm);
+    if (!Number.isFinite(commPct) || commPct < 0 || commPct > 50) { setMsg('Provisjon må være et tall mellom 0 og 50 prosent.'); return; }
     const prev = data?.pricing || {};
     const extreme: string[] = [];
     const checkRatio = (label: string, oldValue: any, newValue: any) => {
@@ -1005,7 +1008,7 @@ export function Settings() {
     if (extreme.length && !window.confirm(`Stor prisendring oppdaget:\n\n${extreme.join('\n')}\n\nVil du publisere likevel?`)) return;
     setBusy(true); setMsg('');
     try {
-      await api.patchSettings({ default_commission: Number(comm) / 100, pricing });
+      await api.patchSettings({ default_commission: commPct / 100, pricing });
       setMsg('Lagret – nye bestillinger bruker ny prisversjon. Eksisterende turer beholder pris og provisjon fra bestillingstidspunktet.');
       await Promise.all([reload(), history.reload(), readiness.reload()]);
     } catch (e: any) { setMsg(e?.response?.data?.detail || 'Feil'); }
