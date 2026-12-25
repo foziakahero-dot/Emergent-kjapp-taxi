@@ -756,7 +756,10 @@ def install_admin_control_center(
         result = await db.users.insert_one(doc)
         uid = str(result.inserted_id)
         await audit(current, "admin_user.create", "admin_user", uid, None, {"email": email, "permissions": perms})
-        return {"ok": True, "id": uid, "email": email, "temp_password": temp_password, "permissions": perms}
+        # The temporary password never leaves the server: the new admin
+        # sets their own via the forgot-password flow, must change it on
+        # first use (must_reset_password) and must enrol 2FA.
+        return {"ok": True, "id": uid, "email": email, "permissions": perms, "password_setup": "forgot-password"}
 
     @api.patch("/admin/control/admin-users/{user_id}")
     async def update_admin_user(user_id: str, body: AdminUserUpdate, current=Depends(require_superadmin)):

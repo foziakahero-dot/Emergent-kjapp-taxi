@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Route, Routes, useNavigate } from 'react-router-dom';
 import { useAuth } from './auth';
-import { api } from './api';
+import { api, apiError, TOKEN_KEY } from './api';
 import { Loader } from './ui';
 import Login from './Login';
 import { Icon, SnarMark } from './snar-ui';
@@ -198,10 +198,46 @@ function Shell() {
   );
 }
 
+function MustResetCard() {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setErr('');
+    try {
+      const res = await api.changePassword(current, next);
+      if (res?.token) sessionStorage.setItem(TOKEN_KEY, res.token);
+      window.location.reload();
+    } catch (error) { setErr(apiError(error)); setBusy(false); }
+  };
+  return (
+    <form onSubmit={submit}>
+      <p>Det midlertidige passordet må byttes før du får tilgang.</p>
+      {err ? <div className="error-banner">{err}</div> : null}
+      <div className="field"><label className="label">Nåværende passord</label>
+        <input className="input" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required /></div>
+      <div className="field"><label className="label">Nytt passord (minst 8 tegn)</label>
+        <input className="input" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required minLength={8} /></div>
+      <button className="btn btn-primary full" disabled={busy}>{busy ? 'Lagrer…' : 'Bytt passord'}</button>
+    </form>
+  );
+}
+
 export default function App() {
   const { user, logout } = useAuth();
   if (user === undefined) return <div className="auth-wrap"><Loader /></div>;
   if (!user) return <Login />;
+  if (user.must_reset_password) return (
+    <main className="auth-wrap">
+      <section className="admin-enrollment">
+        <h1>Bytt passord</h1>
+        <MustResetCard />
+        <button className="btn btn-ghost" onClick={logout}>Logg ut</button>
+      </section>
+    </main>
+  );
   if (!user.totp_enabled) return (
     <main className="auth-wrap">
       <section className="admin-enrollment">

@@ -56,6 +56,8 @@ export const api = {
   twofaSetup: () => http.post('/auth/2fa/setup').then((r) => r.data),
   twofaEnable: (code: string) => http.post('/auth/2fa/enable', { code }).then((r) => r.data),
   twofaDisable: (password: string, code: string) => http.post('/auth/2fa/disable', { password, code }).then((r) => r.data),
+  changePassword: (current_password: string, new_password: string) =>
+    http.post('/auth/change-password', { current_password, new_password }).then((r) => r.data),
 
   overview: () => http.get('/admin/overview').then((r) => r.data),
   betaWaitlist: (params: { role?: string; status?: string; offset: number; limit: number }) =>

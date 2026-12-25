@@ -42,7 +42,7 @@ class Collection:
 @pytest.fixture
 def fleet(monkeypatch):
     raw = mongomock.MongoClient().db
-    db = SimpleNamespace(**{name: Collection(raw[name]) for name in ('users', 'trips', 'revoked_tokens', 'driver_sessions')})
+    db = SimpleNamespace(**{name: Collection(raw[name]) for name in ('users', 'trips', 'revoked_tokens', 'driver_sessions', 'rate_limit_buckets')})
     monkeypatch.setattr(server, 'db', db)
     monkeypatch.setattr(server.app.router, 'routes', [route for route in server.app.router.routes if getattr(route, 'path', '') != '/socket.io'])
     monkeypatch.setattr(server, 'live_cars_stream', LiveCarsStream(server.app,
@@ -105,6 +105,7 @@ def test_only_logged_in_available_live_drivers(fleet, changes):
     assert [car['id'] for car in body['cars']] == [str(good['_id'])]
     assert body['radius_km'] == 5 and body['gps_fresh_seconds'] == 15
     assert body['cars'][0]['name'] == 'QA' and body['cars'][0]['rating'] == 4.8
+    assert body['cars'][0]['lat'] == 59.914 and body['cars'][0]['lng'] == 10.752  # coarsened, not exact GPS
     assert not {'email', 'phone', 'plate', 'last_location_session'} & body['cars'][0].keys()
 
 
@@ -224,7 +225,7 @@ def test_driver_location_binds_session_and_rejects_reordered_gps(fleet, monkeypa
         assert response.status_code == 200
         user = raw.users.find_one({'_id': car['_id']})
         assert user['last_location_session']['exp'] > stamp.timestamp()
-        assert snapshot(client, customer).json()['cars'][0]['lat'] == 59.9141
+        assert snapshot(client, customer).json()['cars'][0]['lat'] == 59.914  # coarsened pre-booking grid
         stale = client.post('/api/driver/location', headers=headers(token), json={
             'lat': 59.914, 'lng': 10.7522, 'recorded_at': (stamp - timedelta(seconds=1)).isoformat()})
         assert stale.status_code == 409

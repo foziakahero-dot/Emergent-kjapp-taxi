@@ -147,6 +147,6 @@ def test_application_documents_must_belong_to_the_application():
 
 def test_approval_email_contains_authenticated_fleet_entry_and_escapes_input():
     template = extracted("_fleet_application_decision_html", {"Optional":__import__("typing").Optional, "html_escape":html})
-    message = template("<script>bad</script>", True, "<img src=x>", "temporary")
+    message = template("<script>bad</script>", True, "<img src=x>")
     assert 'href="https://fleet.snarapp.no/login"' in message and "Stripe" in message
     assert "<script>" not in message and "<img src=x>" not in message

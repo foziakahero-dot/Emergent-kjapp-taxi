@@ -96,6 +96,7 @@ def test_nearby_matches_pickup_class_equipment_and_live_gps():
          'ride_testing':SimpleNamespace(driver_supply_filter=lambda test:{},is_test_customer=lambda uid:False),
          '_real_trip_filter':lambda q:q,'_fleet_is_suspended':suspended,'_assigned_fleet_vehicle':assigned,
          '_driver_shift_compliance':compliance,'haversine_km':lambda a,b,c,d:abs(c-a)*111+abs(d-b)*55,
+         '_coarsen_coordinate':lambda v:round(float(v),3),
          '_driver_supports_special_needs':lambda d,needs:set(needs).issubset(d.get('capabilities',[]))}
     nearby=function('_nearby_cars_snapshot',env)
     result=asyncio.run(nearby(SimpleNamespace(lat=59.91,lng=10.75,vehicle_type='premium',special_needs=['child_seat']),{'id':'customer'}))

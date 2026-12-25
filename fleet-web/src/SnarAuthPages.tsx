@@ -13,19 +13,26 @@ function Loading() {
 }
 
 export function SnarLoginPage() {
-  const { login, sessionNotice } = useAuth();
+  const { login, verify2fa, sessionNotice } = useAuth();
   const nav = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [twofaToken, setTwofaToken] = useState('');
+  const [code, setCode] = useState('');
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setErr('');
     setBusy(true);
     try {
-      await login(email.trim(), password);
+      if (twofaToken) {
+        await verify2fa(twofaToken, code.trim());
+      } else {
+        const res = await login(email.trim(), password);
+        if (res?.twofa_required) { setTwofaToken(res.twofa_token); return; }
+      }
       nav('/');
     } catch (error: any) {
       setErr(error?.message || apiError(error));
@@ -50,12 +57,22 @@ export function SnarLoginPage() {
         <h2>Velkommen tilbake</h2>
         <p>For godkjente løyvehavere og flåtepartnere</p>
         {sessionNotice && <div role="alert" className="error-box">{sessionNotice}</div>}
-        <label className="sr-only" htmlFor="fleet-email">E-post</label>
-        <input id="fleet-email" type="email" autoComplete="email" placeholder="E-post" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        <label className="sr-only" htmlFor="fleet-password">Passord</label>
-        <input id="fleet-password" type="password" autoComplete="current-password" placeholder="Passord" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        {twofaToken ? (
+          <>
+            <p>Skriv inn engangskoden fra autentiseringsappen din.</p>
+            <label className="sr-only" htmlFor="fleet-2fa">Engangskode</label>
+            <input id="fleet-2fa" inputMode="numeric" autoComplete="one-time-code" placeholder="Engangskode" value={code} onChange={(e) => setCode(e.target.value)} required />
+          </>
+        ) : (
+          <>
+            <label className="sr-only" htmlFor="fleet-email">E-post</label>
+            <input id="fleet-email" type="email" autoComplete="email" placeholder="E-post" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <label className="sr-only" htmlFor="fleet-password">Passord</label>
+            <input id="fleet-password" type="password" autoComplete="current-password" placeholder="Passord" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          </>
+        )}
         <ErrorBox message={err} />
-        <button className="primary-button" disabled={busy}>{busy ? 'Logger inn…' : 'Logg inn'}</button>
+        <button className="primary-button" disabled={busy}>{busy ? 'Logger inn…' : twofaToken ? 'Bekreft kode' : 'Logg inn'}</button>
         <Link to="/glemt-passord" className="text-link">Glemt passord?</Link>
         <div className="approval-note">Tilgang aktiveres når SNAR har godkjent løyvehaverkontoen og nødvendig dokumentasjon.</div>
       </form>

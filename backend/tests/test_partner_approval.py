@@ -65,7 +65,7 @@ def test_application_docs_and_own_fleet_access_after_approval(state):
         assert owner['role']=='fleet_owner' and owner['fleet_id']==result['fleet_id']
         assert raw.fleet_applications.find_one()['status']=='approved'
         doc=application['documents']['firmaattest']['path']
-        response=await server.download_file(doc, {'id': str(owner['_id']), 'role': 'fleet_owner'})
+        response=await server.download_file(doc, {'id': str(owner['_id']), 'role': 'fleet_owner', 'totp_enabled': True})
         assert response.body==b'%PDF-test'
         outsider=ObjectId(); raw.users.insert_one({'_id': outsider, 'role': 'fleet_owner', 'fleet_id': str(ObjectId())})
         with pytest.raises(HTTPException) as caught: await server.download_file(doc, {'id': str(outsider), 'role': 'fleet_owner'})
@@ -73,7 +73,7 @@ def test_application_docs_and_own_fleet_access_after_approval(state):
         with pytest.raises(HTTPException): await server.superadmin_approve_application(str(application['_id']), server.FleetApplicationDecisionRequest(), {'id': str(ObjectId())})
         assert raw.fleets.count_documents({})==1
         assert raw.onboarding_email_outbox.count_documents({})==2
-        assert not any(result['temp_password'] in job['html'] for job in raw.onboarding_email_outbox.find())
+        assert 'temp_password' not in result  # temporary passwords never leave the server
     asyncio.run(check())
 
 

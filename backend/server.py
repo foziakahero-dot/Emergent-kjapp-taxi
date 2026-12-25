@@ -89,7 +89,26 @@ JWT_SECRET = os.environ["JWT_SECRET"]
 JWT_ALGORITHM = "HS256"
 
 # ------------------ Environment / security hardening ------------------
-APP_ENV = os.environ.get("APP_ENV", "development").strip().lower()
+ALLOWED_APP_ENVS = {"development", "dev", "test", "local", "qa", "staging", "production"}
+
+
+def validate_app_env(raw) -> str:
+    """Fail closed: the environment must be explicit and known.
+
+    Defaulting to development meant a production deploy that forgot APP_ENV
+    silently ran with development assumptions. Local development and tests
+    must set APP_ENV=development (or test/local) explicitly.
+    """
+    env = (raw or "").strip().lower()
+    if env not in ALLOWED_APP_ENVS:
+        raise RuntimeError(
+            "APP_ENV mangler eller er ukjent — oppstart avbrutt. "
+            f"Sett APP_ENV til én av: {', '.join(sorted(ALLOWED_APP_ENVS))}."
+        )
+    return env
+
+
+APP_ENV = validate_app_env(os.environ.get("APP_ENV"))
 IS_PRODUCTION = APP_ENV == "production"
 DEFAULT_PUBLIC_WEB_ORIGIN = "" if APP_ENV == "qa" else "https://snarapp.no"
 validate_qa_configuration(os.environ)
@@ -193,9 +212,9 @@ def compute_cors_origins(app_env: str, frontend_url: str = "") -> list:
     fu = (frontend_url or "").strip().rstrip("/")
     if fu and fu != "*" and fu.startswith("http"):
         origins.append(fu)
-        return origins
-    # Development fallback when preview origin is unknown (auth uses Bearer header, not cookies)
-    return ["*"]
+    # Never fall back to a wildcard origin. Preview deployments must set
+    # FRONTEND_URL to their exact origin.
+    return origins
 
 
 def validate_production_config(env=None):
@@ -216,6 +235,11 @@ def validate_production_config(env=None):
 
 if IS_PRODUCTION:
     validate_production_config()
+elif APP_ENV == "staging":
+    # Shared staging must not run with a weak/known JWT secret either.
+    _staging_secret = (os.environ.get("JWT_SECRET") or "").strip()
+    if len(_staging_secret) < 32 or _staging_secret.lower() in WEAK_JWT_SECRETS:
+        raise RuntimeError("STAGING-KONFIGFEIL — oppstart avbrutt: JWT_SECRET mangler, er kortere enn 32 tegn, eller er en kjent dev-verdi")
 
 # ------------------ Object storage (Emergent) ------------------
 _STORAGE_BASE = (os.environ.get("INTEGRATION_PROXY_URL") or "").strip() or "https://integrations.emergentagent.com"
@@ -498,7 +522,7 @@ def _gen_backup_codes(n: int = 8):
 
 
 def _twofa_required_role(role: str) -> bool:
-    return role in ("admin", "superadmin")
+    return role in ("admin", "superadmin", "fleet_owner")
 
 
 def _enforce_admin_2fa(current: dict) -> dict:
@@ -562,10 +586,30 @@ def _session_is_current(payload: dict, user: dict) -> bool:
 
 
 def _auth_token_from_request(request: Request) -> Optional[str]:
+    # Bearer only. Accepting an access_token cookie created a CSRF surface
+    # (SameSite=None, no CSRF token); every first-party client (mobile apps,
+    # admin-web, fleet-web) already sends the Authorization header.
     auth = request.headers.get("Authorization", "")
     if auth.startswith("Bearer "):
         return auth[7:]
-    return request.cookies.get("access_token")
+    return None
+
+
+# Paths a must_reset_password account may still reach: identify itself,
+# change the password, enrol 2FA, and log out. Everything else is blocked
+# server-side until the temporary password has been replaced.
+MUST_RESET_ALLOWED_SUFFIXES = (
+    "/auth/me",
+    "/auth/change-password",
+    "/auth/logout",
+    "/auth/2fa/status",
+    "/auth/2fa/setup",
+    "/auth/2fa/enable",
+)
+
+
+def _must_reset_allows(path: str) -> bool:
+    return any(path.endswith(suffix) for suffix in MUST_RESET_ALLOWED_SUFFIXES)
 
 
 async def _session_is_revoked(payload: dict) -> bool:
@@ -808,6 +852,8 @@ async def get_current_user(request: Request) -> dict:
             raise HTTPException(status_code=401, detail="Logg inn på nytt")
         if await _session_is_revoked(payload):
             raise HTTPException(status_code=401, detail="Logg inn på nytt")
+        if user.get("must_reset_password") and not _must_reset_allows(request.url.path):
+            raise HTTPException(status_code=403, detail="Passordet må byttes før videre tilgang")
         user = await _apply_driver_identity_risk(user)
         return user_public(user)
     except jwt.ExpiredSignatureError:
@@ -817,15 +863,10 @@ async def get_current_user(request: Request) -> dict:
 
 
 def set_auth_cookie(response: Response, token: str):
-    response.set_cookie(
-        key="access_token",
-        value=token,
-        httponly=True,
-        secure=True,
-        samesite="none",
-        max_age=60 * 60 * 24 * 7,
-        path="/",
-    )
+    # No auth cookie is issued any more (Bearer-only auth, see
+    # _auth_token_from_request). Kept as a no-op so existing login handlers
+    # do not need to change; logout still clears any legacy cookie.
+    return None
 
 
 def require_customer(current=Depends(get_current_user)):
@@ -1968,9 +2009,19 @@ road_eta = GoogleMapsEta()
 # ---- Available cars nearby (real driver fleet from DB) ----
 
 
+def _coarsen_coordinate(value: float) -> float:
+    """Round a pre-booking driver position to a ~100 m grid.
+
+    Exact live coordinates of identifiable drivers must not leave the server
+    before a trip is assigned; the assigned-trip views keep exact positions.
+    """
+    return round(float(value), 3)
+
+
 @api.post("/cars/nearby")
-async def cars_nearby(body: NearbyCarsRequest, current=Depends(require_customer)):
+async def cars_nearby(body: NearbyCarsRequest, request: Request, current=Depends(require_customer)):
     """Authenticated snapshot, identical policy to the Socket.IO subscription."""
+    await _enforce_rate_limit(request, "cars-nearby", 240, 60)
     return await _nearby_cars_snapshot(body, current)
 
 
@@ -2076,8 +2127,8 @@ async def _nearby_cars_snapshot(body: NearbyCarsRequest, caller: dict):
             "rating": round(float(u["rating"]), 1) if isinstance(u.get("rating"), (int, float)) else None,
             "type": assigned_vehicle.get("vehicle_type") or "ai-first",
             "body_type": assigned_vehicle.get("body_type") or ("suv" if assigned_vehicle.get("vehicle_type") == "suv" else "van" if assigned_vehicle.get("vehicle_type") == "trygg" else "executive" if assigned_vehicle.get("vehicle_type") == "premium" else "sedan"),
-            "lat": lat,
-            "lng": lng,
+            "lat": _coarsen_coordinate(lat),
+            "lng": _coarsen_coordinate(lng),
             "heading": u.get("last_heading") or 0,
             "online": True, "available": True,
             "distance_km": round(d_km, 2),
@@ -10437,7 +10488,10 @@ async def superadmin_approve_application(app_id: str, body: FleetApplicationDeci
         # The owner completes bank/KYC in their authenticated Fleet portal.
         confirmation_status = await queue_confirmation(db, "fleet-approved", app_id, owner_email,
                                                      app_doc.get("company_name"), body.review_notes or "")
-        return {"ok": True, "fleet_id": fleet_id, "fleet_owner_user_id": owner_id, "temp_password": temp_pw,
+        # The temporary password never leaves the server. A new owner sets
+        # their own password via the forgot-password flow (the approval
+        # email instructs exactly that), then must enrol 2FA.
+        return {"ok": True, "fleet_id": fleet_id, "fleet_owner_user_id": owner_id,
                 "stripe_onboarding_status": stripe_onboarding_status, "confirmation_email_status": confirmation_status}
     finally:
         await db.fleet_applications.update_one({"_id": ObjectId(app_id), "approval_lock": approval_lock},
@@ -10470,17 +10524,16 @@ async def superadmin_reject_application(app_id: str, body: FleetApplicationDecis
 
 
 
-def _fleet_application_decision_html(company: str, approved: bool, notes: str, temp_password: Optional[str]) -> str:
+def _fleet_application_decision_html(company: str, approved: bool, notes: str) -> str:
     company = html_escape.escape(company or "")
     notes = html_escape.escape(notes or "")
     accent = "#c9a15b"
     heading = "Søknaden er godkjent" if approved else "Søknaden er avslått"
     body_html = ""
     if approved:
-        pw_html = f"<p style='color:#a8b0a8;font-size:13px'>Midlertidig passord: <code style='color:#fff;background:#171d22;padding:4px 8px;border-radius:6px'>{temp_password}</code> — bytt det så snart du logger inn.</p>" if temp_password else ""
         body_html = f"""
           <p style="color:#a8b0a8;font-size:14px;line-height:1.6">Velkommen ombord, <strong style="color:#fff">{company}</strong>. Din egen flåte er opprettet på SNAR. Logg inn med e-postadressen fra søknaden.</p>
-          {pw_html}
+          <p style="color:#a8b0a8;font-size:14px;line-height:1.6">Har du ikke et passord, velg «Glemt passord» på innloggingssiden for å sette ditt eget.</p>
           <p><a href="https://fleet.snarapp.no/login" style="color:#c9a15b">Åpne din SNAR Fleet-portal</a></p>
           <p style="color:#a8b0a8;font-size:14px;line-height:1.6">Åpne Økonomi i portalen og fullfør Stripe-oppsettet for firma, identitet og bankkonto. Utbetalinger krever at Stripe har bekreftet kontoen.</p>
         """
