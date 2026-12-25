@@ -74,7 +74,7 @@ async def provider_call(config, action, data):
         raise HTTPException(502, "Kunne ikke kontakte SMS-tjenesten. Prøv igjen.") from None
 
 
-def install_customer_otp(api, db, *, rate_limit, secret, create_access_token,
+def install_customer_otp(api, db, *, rate_limit, secret, create_access_token, issue_session=None,
                          create_twofa_token, set_auth_cookie, user_public,
                          hash_password=None, current_legal_version="2026-09", on_customer_created=None):
     def digest(phone):
@@ -218,6 +218,9 @@ def install_customer_otp(api, db, *, rate_limit, secret, create_access_token,
                 raise HTTPException(401, "Kontoen er endret. Start innloggingen på nytt.")
         if user.get("totp_enabled"):
             return {"twofa_required": True, "twofa_token": create_twofa_token(str(user["_id"]))}
-        token = create_access_token(str(user["_id"]), user.get("email") or "")
-        set_auth_cookie(response, token)
-        return {"token": token, "user": user_public(user)}
+        if issue_session is not None:
+            session = await issue_session(str(user["_id"]), user.get("email") or "")
+        else:
+            session = {"token": create_access_token(str(user["_id"]), user.get("email") or "")}
+        set_auth_cookie(response, session["token"])
+        return {**session, "user": user_public(user)}

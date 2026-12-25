@@ -157,7 +157,7 @@ function SecurityGate() {
             <h1>Bytt passord</h1>
             <p>Det midlertidige passordet må byttes før du får tilgang til portalen.</p>
             <input type="password" autoComplete="current-password" placeholder="Nåværende passord" value={current} onChange={(e) => setCurrent(e.target.value)} required />
-            <input type="password" autoComplete="new-password" placeholder="Nytt passord (minst 8 tegn)" value={next} onChange={(e) => setNext(e.target.value)} required minLength={8} />
+            <input type="password" autoComplete="new-password" placeholder="Nytt passord (minst 12 tegn)" value={next} onChange={(e) => setNext(e.target.value)} required minLength={12} />
             <button className="primary-button" disabled={busy}>{busy ? 'Lagrer…' : 'Bytt passord'}</button>
           </form>
         ) : (

@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { storage } from '@/src/utils/storage';
-import { authApi, TOKEN_KEY } from '@/src/lib/api';
+import { authApi, clearSessionTokens, persistSessionTokens, TOKEN_KEY } from '@/src/lib/api';
 import { unregisterNativePush } from '@/src/lib/nativeRuntime';
 
 import { googleIdentity, appleIdentity } from '@/src/lib/socialSignIn';
@@ -50,7 +50,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const u = await authApi.me();
       if (epoch !== sessionEpoch.current) return;
       if (u?.role !== 'user') {
-        await storage.removeItem(TOKEN_KEY);
+        await clearSessionTokens();
         if (epoch !== sessionEpoch.current) return;
         setUser(null);
         return;
@@ -59,7 +59,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (error: any) {
       if (epoch !== sessionEpoch.current) return;
       if (error?.response?.status === 401) {
-        await storage.removeItem(TOKEN_KEY);
+        await clearSessionTokens();
         if (epoch !== sessionEpoch.current) return;
         setUser(null);
       } else {
@@ -76,7 +76,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (epoch !== sessionEpoch.current) throw new Error('Innloggingen ble avbrutt.');
     if (res.twofa_required) return res;
     if (res?.user?.role !== 'user') throw new Error('Denne kontoen kan ikke brukes i SNAR kundeappen.');
-    await storage.setItem(TOKEN_KEY, res.token);
+    await persistSessionTokens(res);
     if (epoch !== sessionEpoch.current) throw new Error('Innloggingen ble avbrutt.');
     setSessionError(''); setUser(res.user);
     return res.user;
@@ -88,7 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (epoch !== sessionEpoch.current) throw new Error('Innloggingen ble avbrutt.');
     if (res.twofa_required) return res;
     if (!res?.token || res?.user?.role !== 'user') throw new Error('Innloggingen kunne ikke bekreftes.');
-    await storage.setItem(TOKEN_KEY, res.token);
+    await persistSessionTokens(res);
     if (epoch !== sessionEpoch.current) throw new Error('Innloggingen ble avbrutt.');
     setSessionError(''); setUser(res.user);
     return res.user;
@@ -99,7 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const res = await authApi.register(data);
     if (epoch !== sessionEpoch.current) throw new Error('Registreringen ble avbrutt.');
     if (!res?.token || res?.user?.role !== 'user') throw new Error('Kun kundekonto kan registreres i kundeappen.');
-    await storage.setItem(TOKEN_KEY, res.token);
+    await persistSessionTokens(res);
     if (epoch !== sessionEpoch.current) throw new Error('Registreringen ble avbrutt.');
     setSessionError(''); setUser(res.user);
     return res.user;
@@ -124,7 +124,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const res = await authApi.nativeSignIn(provider, identity);
     if (epoch !== sessionEpoch.current) return null;
     if (!res.token || res.user?.role !== 'user') throw new Error('Innloggingen kunne ikke bekreftes.');
-    await storage.setItem(TOKEN_KEY, res.token);
+    await persistSessionTokens(res);
     if (epoch !== sessionEpoch.current) return null;
     setSessionError(''); setUser(res.user);
     return res.user;
@@ -136,7 +136,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const epoch = ++sessionEpoch.current;
     const token = await storage.getItem(TOKEN_KEY);
     if (epoch !== sessionEpoch.current) return;
-    await storage.removeItem(TOKEN_KEY);
+    await clearSessionTokens();
     if (epoch !== sessionEpoch.current) return;
     setSessionError(''); setUser(null);
     // Remote cleanup uses the old session and cannot delay local sign-out or

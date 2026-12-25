@@ -23,7 +23,7 @@ from test_fleet_invitation_delivery import Collection
 @pytest.fixture
 def state(monkeypatch):
     raw = mongomock.MongoClient(tz_aware=True).db
-    db = SimpleNamespace(**{n: Collection(raw[n]) for n in ('users', 'fleets', 'trips', 'fleet_vehicles', 'fleet_applications', 'uploaded_files', 'document_blobs', 'onboarding_email_outbox', 'platform_settings', 'password_reset_tokens', 'rate_limit_buckets')})
+    db = SimpleNamespace(**{n: Collection(raw[n]) for n in ('users', 'fleets', 'trips', 'fleet_vehicles', 'fleet_applications', 'uploaded_files', 'document_blobs', 'onboarding_email_outbox', 'platform_settings', 'password_reset_tokens', 'rate_limit_buckets', 'refresh_tokens')})
     monkeypatch.setattr(server, 'db', db)
     monkeypatch.setattr(server.stripe, 'api_key', '')
     monkeypatch.setattr(server, 'EMERGENT_LLM_KEY', '')

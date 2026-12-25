@@ -31,7 +31,7 @@ export default function ResetPassword() {
 
   const submit = async () => {
     setError('');
-    if (password.length < 8) return setError('Passord må ha minst 8 tegn.');
+    if (password.length < 12) return setError('Passord må ha minst 12 tegn.');
     if (password !== again) return setError('Passordene er ikke like.');
     setBusy(true);
     try {
@@ -64,7 +64,7 @@ export default function ResetPassword() {
             <Text style={s.title}>Velg nytt passord</Text>
             <Text style={s.sub}>Det nye passordet gjelder med en gang.</Text>
             <Text style={s.fieldLabel}>NYTT PASSORD</Text>
-            <View style={s.field}><TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="Minst 8 tegn" placeholderTextColor={colors.textMuted} autoComplete="new-password" style={s.input} /></View>
+            <View style={s.field}><TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="Minst 12 tegn" placeholderTextColor={colors.textMuted} autoComplete="new-password" style={s.input} /></View>
             <Text style={[s.fieldLabel, { marginTop: 16 }]}>GJENTA PASSORD</Text>
             <View style={s.field}><TextInput value={again} onChangeText={setAgain} secureTextEntry placeholder="Gjenta passord" placeholderTextColor={colors.textMuted} autoComplete="new-password" style={s.input} /></View>
             {error ? <Text style={s.error}>{error}</Text> : null}

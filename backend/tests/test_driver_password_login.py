@@ -16,13 +16,14 @@ from test_phase2c_dispatch_identity_projection import server
 class Users:
     def __init__(self, raw): self.raw = raw
     async def find_one(self, *args, **kwargs): return self.raw.find_one(*args, **kwargs)
+    async def insert_one(self, *args, **kwargs): return self.raw.insert_one(*args, **kwargs)
 
 
 def attempt(monkeypatch, identifier, *, role='driver', disabled=False, password='correct', twofa=False):
     raw = mongomock.MongoClient().db
     raw.users.insert_one({'_id': ObjectId(), 'role': role, 'email': 'driver@example.test',
         'phone': '+47 912 34 567', 'password_hash': 'fixture', 'disabled': disabled, 'totp_enabled': twofa})
-    monkeypatch.setattr(server, 'db', SimpleNamespace(users=Users(raw.users)))
+    monkeypatch.setattr(server, 'db', SimpleNamespace(users=Users(raw.users), refresh_tokens=Users(raw.refresh_tokens)))
     monkeypatch.setattr(server, '_login_blocked', AsyncMock(return_value=False))
     monkeypatch.setattr(server, '_record_failed_login', AsyncMock())
     monkeypatch.setattr(server, '_clear_failed_logins', AsyncMock())

@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { storage } from '@/src/utils/storage';
-import { authApi, TOKEN_KEY } from '@/src/lib/api';
+import { authApi, clearSessionTokens, persistSessionTokens, TOKEN_KEY } from '@/src/lib/api';
 import { stopDriverBackgroundLocation, unregisterNativePush } from '@/src/lib/nativeRuntime';
 
 export type User = {
@@ -110,7 +110,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const u = await withBackendWakeRetry(() => authApi.me());
       if (epoch !== sessionEpoch.current) return;
       if (u?.role !== 'driver' || u?.approved !== true) {
-        await storage.removeItem(TOKEN_KEY);
+        await clearSessionTokens();
         setUser(null);
         return;
       }
@@ -118,7 +118,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (error) {
       if (epoch !== sessionEpoch.current) return;
       if (isRejectedSession(error)) {
-        await storage.removeItem(TOKEN_KEY);
+        await clearSessionTokens();
       }
       setUser(null);
     }
@@ -133,7 +133,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!res?.token || res.user?.role !== 'driver' || res.user?.approved !== true) {
       throw new Error('Sjåførkontoen må være invitert og godkjent.');
     }
-    await storage.setItem(TOKEN_KEY, res.token);
+    await persistSessionTokens(res);
     if (epoch !== sessionEpoch.current) return null;
     setUser(res.user);
     return res.user;
@@ -161,7 +161,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const epoch = ++sessionEpoch.current;
     const token = await storage.getItem(TOKEN_KEY);
     if (epoch !== sessionEpoch.current) return;
-    await storage.removeItem(TOKEN_KEY);
+    await clearSessionTokens();
     if (epoch !== sessionEpoch.current) return;
     setUser(null);
     try { await stopDriverBackgroundLocation(); } catch {}

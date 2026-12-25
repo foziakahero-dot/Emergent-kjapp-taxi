@@ -1,7 +1,15 @@
 import axios from 'axios';
 import { storage } from '@/src/utils/storage';
 
-export const BACKEND = (process.env.EXPO_PUBLIC_BACKEND_URL || 'https://api.kjappapp.no').replace(/\/$/, '');
+// P2: no hardcoded fallback backend. A build without EXPO_PUBLIC_BACKEND_URL
+// must fail visibly instead of silently talking to production (the old
+// emergent.host / api.kjappapp.no fallback hid misconfiguration). Every EAS
+// profile in eas.json sets the variable explicitly.
+const configuredBackend = (process.env.EXPO_PUBLIC_BACKEND_URL || '').trim();
+if (!configuredBackend) {
+  throw new Error('EXPO_PUBLIC_BACKEND_URL mangler i bygget. Sett den i eas.json-profilen før bygging.');
+}
+export const BACKEND = configuredBackend.replace(/\/$/, '');
 export const TOKEN_KEY = 'kjapp_token';
 export const KJAPP_DEFAULT_COMMISSION_PCT = 0;
 
@@ -32,6 +40,63 @@ api.interceptors.request.use(async (config) => {
   return config;
 });
 
+// P2: rotating refresh tokens. On a 401, exchange the stored refresh token
+// once (single-flight), persist the rotated pair, and retry the request.
+// Auth endpoints themselves are never retried through refresh.
+export const REFRESH_TOKEN_KEY = 'kjapp_refresh_token';
+let refreshInFlight: Promise<string | null> | null = null;
+
+export async function persistSessionTokens(res: any) {
+  if (res?.token) await storage.setItem(TOKEN_KEY, res.token);
+  if (res?.refresh_token) await storage.setItem(REFRESH_TOKEN_KEY, res.refresh_token);
+}
+
+export async function clearSessionTokens() {
+  await Promise.all([
+    storage.removeItem(TOKEN_KEY),
+    storage.removeItem(REFRESH_TOKEN_KEY),
+  ]);
+}
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const refreshToken = await storage.getItem(REFRESH_TOKEN_KEY);
+        if (!refreshToken) return null;
+        const res = await axios.post(`${BACKEND}/api/auth/refresh`,
+          { refresh_token: refreshToken }, { timeout: 15000 });
+        if (!res.data?.token) return null;
+        await persistSessionTokens(res.data);
+        return res.data.token as string;
+      } catch {
+        await clearSessionTokens().catch(() => {});
+        return null;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+  }
+  return refreshInFlight;
+}
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error: any) => {
+    const config = error?.config;
+    const url = String(config?.url || '');
+    if (error?.response?.status !== 401 || !config || config._refreshRetried
+        || url.includes('/auth/')) {
+      return Promise.reject(error);
+    }
+    const token = await refreshAccessToken();
+    if (!token) return Promise.reject(error);
+    config._refreshRetried = true;
+    config.headers = { ...(config.headers || {}), Authorization: `Bearer ${token}` };
+    return api.request(config);
+  },
+);
+
 export const authApi = {
   login: (data: any) => api.post('/auth/login', data).then((r) => r.data),
   forgotPassword: (email: string) => api.post('/auth/forgot-password', { email, client: 'driver' }).then((r) => r.data),
@@ -39,7 +104,12 @@ export const authApi = {
   resetPassword: (token: string, new_password: string) => api.post('/auth/reset-password', { token, new_password }).then((r) => r.data),
   acceptLegal: (legal_version = '2026-09') => api.post('/auth/accept-legal', { accepted_terms: true, legal_version }).then((r) => r.data),
   me: () => api.get('/auth/me').then((r) => r.data),
-  logout: (token?: string) => api.post('/auth/logout', undefined, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined).then((r) => r.data),
+  logout: async (token?: string) => {
+    const refreshToken = await storage.getItem(REFRESH_TOKEN_KEY).catch(() => null);
+    return api.post('/auth/logout',
+      refreshToken ? { refresh_token: refreshToken } : undefined,
+      token ? { headers: { Authorization: `Bearer ${token}` } } : undefined).then((r) => r.data);
+  },
 };
 
 export const tripsApi = {

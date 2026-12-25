@@ -36,6 +36,7 @@ def test_health_responds_while_login_checks_password(monkeypatch, valid, disable
     monkeypatch.setattr(server, "db", SimpleNamespace(
         users=SimpleNamespace(find_one=AsyncMock(return_value=user)),
         command=AsyncMock(return_value={"ok": 1}),
+        refresh_tokens=SimpleNamespace(insert_one=AsyncMock()),
     ))
     monkeypatch.setattr(server, "verify_password", slow_check)
     monkeypatch.setattr(server, "_login_blocked", AsyncMock(return_value=False))
