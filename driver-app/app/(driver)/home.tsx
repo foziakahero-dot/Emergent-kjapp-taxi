@@ -608,7 +608,8 @@ export default function DriverHome() {
   // (allowlist payload — equipment codes are rendered by OfferSheet instead).
   const tripExtras = (t: any, isOffer = false) => {
     const bits: string[] = [];
-    if (Array.isArray(t?.stops) && t.stops.length) bits.push(`${t.stops.length} ekstra stopp`);
+    const stopCount = Array.isArray(t?.stops) ? t.stops.length : (t?.stops_count || 0);
+    if (stopCount) bits.push(`${stopCount} ekstra stopp`);
     if (!isOffer && Array.isArray(t?.special_needs) && t.special_needs.length) bits.push(t.special_needs.map((x: string) => needLabels[x] || x).join(' · '));
     return bits.join(' · ');
   };
