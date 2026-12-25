@@ -40,7 +40,7 @@ def test_parallel_drafts_for_same_company_only_submit_one_application(state, mon
             token=draft['upload_token'];docs={}
             for kind in ('firmaattest','loyvebevis','vognkort','forsikring','bank'):
                 path=f'application/{token}/{kind}'
-                raw.uploaded_files.insert_one({'storage_path':path,'application_token':token,'scope':'fleet-applications'})
+                import hashlib as _h; raw.uploaded_files.insert_one({'storage_path':path,'application_token_hash':_h.sha256(token.encode()).hexdigest(),'scope':'fleet-applications'})
                 docs[kind]={'path':path}
             bodies.append(server.FleetApplicationSubmitRequest(upload_token=token,documents=docs))
         original=server._ensure_no_duplicate_fleet_application

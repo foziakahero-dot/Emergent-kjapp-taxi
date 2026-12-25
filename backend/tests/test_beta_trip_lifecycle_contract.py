@@ -21,7 +21,8 @@ def test_server_parses_after_beta_trip_hardening():
 
 
 def test_driver_invite_preview_resolves_canonical_fleet_vehicle():
-    block = _block("get_driver_invite", "accept_driver_invite")
+    # Validation lives in the shared helper used by lookup and resend.
+    block = _block("_validate_driver_invite_doc", "accept_driver_invite")
     required = [
         'fleet_id = inv.get("fleet_id")',
         'db.fleet_vehicles.find_one',

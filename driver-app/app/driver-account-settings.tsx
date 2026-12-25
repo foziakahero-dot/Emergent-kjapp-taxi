@@ -7,7 +7,7 @@ import Constants from 'expo-constants';
 import { colors, font, makeStyles, useColorTheme } from '@/src/theme';
 import { Icon, IconName } from '@/src/components/Icon';
 import { Button, Loader } from '@/src/components/ui';
-import { gdprApi, settingsApi } from '@/src/lib/api';
+import { apiError, gdprApi, settingsApi } from '@/src/lib/api';
 import { useAuth } from '@/src/context/AuthContext';
 import { storage } from '@/src/utils/storage';
 import { isNavigationApp, navigationStorageKey, NavigationApp } from '@/src/lib/navigationPreference';
@@ -29,6 +29,9 @@ export default function DriverAccountSettings() {
   const [settings, setSettings] = useState<any>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmText, setConfirmText] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteTotp, setDeleteTotp] = useState('');
+  const [deleteError, setDeleteError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportInfo, setExportInfo] = useState('');
@@ -109,13 +112,14 @@ export default function DriverAccountSettings() {
   };
 
   const deleteAccount = async () => {
-    if (confirmText.trim().toUpperCase() !== 'SLETT') return;
-    setDeleting(true);
+    if (confirmText.trim().toUpperCase() !== 'SLETT' || !deletePassword) return;
+    setDeleting(true); setDeleteError('');
     try {
-      await gdprApi.delete();
+      await gdprApi.delete({ password: deletePassword, totp_code: deleteTotp.trim() });
+      setDeletePassword(''); setDeleteTotp('');
       await logout();
       router.replace('/');
-    } catch { setDeleting(false); }
+    } catch (error) { setDeleteError(apiError(error)); setDeleting(false); }
   };
 
   const version = Constants.expoConfig?.version || '1.0.0';
@@ -216,7 +220,29 @@ export default function DriverAccountSettings() {
               <View style={s.modalCard}>
                 <View style={s.modalIcon}><Icon name="shield" size={24} color={colors.danger} /></View>
                 <Text style={s.modalTitle}>Slette kontoen din?</Text>
-                <Text style={s.modalBody}>Dette kan ikke angres. Skriv «SLETT» for å bekrefte.</Text>
+                <Text style={s.modalBody}>Dette kan ikke angres. Bekreft med passordet ditt og skriv «SLETT».</Text>
+                <TextInput
+                  testID="ds-delete-password-input"
+                  accessibilityLabel="Passord"
+                  placeholder="Passord"
+                  placeholderTextColor={colors.textMuted}
+                  secureTextEntry
+                  autoComplete="current-password"
+                  value={deletePassword}
+                  onChangeText={setDeletePassword}
+                  style={[s.modalInput, { letterSpacing: 0, textAlign: 'left' }]}
+                />
+                {user?.totp_enabled ? <TextInput
+                  testID="ds-delete-totp-input"
+                  accessibilityLabel="Engangskode (2FA)"
+                  placeholder="Engangskode (2FA)"
+                  placeholderTextColor={colors.textMuted}
+                  keyboardType="number-pad"
+                  autoComplete="one-time-code"
+                  value={deleteTotp}
+                  onChangeText={setDeleteTotp}
+                  style={s.modalInput}
+                /> : null}
                 <TextInput
                   testID="ds-delete-input"
                   placeholder="SLETT"
@@ -226,8 +252,9 @@ export default function DriverAccountSettings() {
                   onChangeText={setConfirmText}
                   style={s.modalInput}
                 />
-                <Button label="Slett konto permanent" variant="danger" onPress={deleteAccount} loading={deleting} disabled={confirmText.trim().toUpperCase() !== 'SLETT'} testID="ds-delete-confirm" style={{ marginTop: 14 }} />
-                <Pressable onPress={() => { setDeleteOpen(false); setConfirmText(''); }} style={{ marginTop: 12, alignItems: 'center' }}>
+                {deleteError ? <Text testID="ds-delete-error" accessibilityRole="alert" style={{ color: colors.danger, marginTop: 10, textAlign: 'center' }}>{deleteError}</Text> : null}
+                <Button label="Slett konto permanent" variant="danger" onPress={deleteAccount} loading={deleting} disabled={confirmText.trim().toUpperCase() !== 'SLETT' || !deletePassword} testID="ds-delete-confirm" style={{ marginTop: 14 }} />
+                <Pressable onPress={() => { setDeleteOpen(false); setConfirmText(''); setDeletePassword(''); setDeleteTotp(''); setDeleteError(''); }} style={{ marginTop: 12, alignItems: 'center' }}>
                   <Text style={{ color: colors.textMuted, fontSize: 14 }}>Avbryt</Text>
                 </Pressable>
               </View>

@@ -161,7 +161,7 @@ def test_owner_and_driver_through_public_api(panel_db):
             link = invite.json()["invite_url"]
             assert link.startswith(server.QA_FLEET_URL + "/driver-signup/")
             assert link in server.send_email.call_args.args[2]
-            token = invite.json()["token"]
+            token = link.rsplit("/", 1)[-1]  # P1/H3: no token field, only invite_url once
             invite_path = "/api/driver-invites/" + token
             assert (await c.get(invite_path)).json()["fleet_name"] == "Test Fleet"
             signup = dict(
@@ -177,7 +177,7 @@ def test_owner_and_driver_through_public_api(panel_db):
                 r = await c.post(
                     "/api/upload/driver-doc",
                     data={"invite_token": token, "doc_type": kind},
-                    files={"file": (kind + ".png", b"QA TEST IMAGE", "image/png")},
+                    files={"file": (kind + ".png", b"\x89PNG\r\n\x1a\nQA TEST IMAGE", "image/png")},
                 )
                 r.raise_for_status()
                 signup[kind + "_path"] = r.json()["storage_path"]

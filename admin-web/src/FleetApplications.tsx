@@ -212,7 +212,7 @@ export default function FleetApplications() {
             <KV k="Telefon" v={selected.contact_phone || '—'} />
             <KV k="Antall løyver" v={selected.license_count ?? '—'} />
             <KV k="Antall biler" v={selected.vehicle_count ?? '—'} />
-            <KV k="Bankkonto" v={selected.bank_account || '—'} />
+            <KV k="Bankkonto" v={selected.bank_account_last4 ? `•••• •• ${selected.bank_account_last4} (full konto i Fleet/Stripe)` : (selected.bank_account || '—')} />
           </Card>
 
           <div className="section-title">Dokumentasjon</div>

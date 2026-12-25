@@ -355,7 +355,7 @@ function InviteModal({ vehicles, onClose, onDone }: { vehicles: FleetVehicle[]; 
       <p role="status">{created.email_sent ? 'Invitasjonen er sendt på e-post.' : 'Invitasjonen er opprettet, men e-posten er ikke sendt. Del lenken direkte eller prøv å sende igjen.'}</p>
       <input aria-label="Invitasjonslenke" readOnly value={created.invite_url || ''} />
       <button type="button" className="primary-button" onClick={() => navigator.clipboard.writeText(created.invite_url).catch(() => setErr('Marker og kopier lenken manuelt.'))}>Kopier lenke</button>
-      {!created.email_sent && email ? <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { setCreated(await api.resendInvite(created.token)); } catch(e) { setErr(apiError(e)); } finally { setBusy(false); } }}>Send e-post på nytt</button> : null}
+      {!created.email_sent && email ? <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { setCreated(await api.resendInvite(created.id)); } catch(e) { setErr(apiError(e)); } finally { setBusy(false); } }}>Send e-post på nytt</button> : null}
       <ErrorBox message={err} /><button type="button" className="text-link" onClick={onDone}>Ferdig</button>
     </> : <>
     <p>Invitasjonen knyttes til din flåte. Sjåføren laster opp profilbilde, førerkort og kjøreseddel før SNAR kontrollerer dokumentene.</p>
@@ -839,13 +839,13 @@ export function FinancePage() {
   </div>;
 }
 
-function maskBank(v?: string) { if (!v) return '—'; const clean = v.replace(/\s/g,''); return clean.length > 5 ? `•••• •• ${clean.slice(-5)}` : '•••••'; }
+function maskBank(v?: string, last4?: string) { const tail = last4 || (v || '').replace(/\D/g,'').slice(-4); return tail ? `•••• •• ${tail}` : '—'; }
 export function BedriftPage() {
   const { user } = useAuth(); const [me, setMe] = useState<FleetMe | null>(null); const [err, setErr] = useState('');
   useEffect(() => { api.fleetMe().then(setMe).catch((e) => setErr(apiError(e))); }, []);
   if (!me) return err ? <ErrorBox message={err} /> : <Loading />;
   const rate = Math.round((me.commission_rate ?? .10) * 100); const active = me.status ? me.status !== 'suspended' : me.active !== false;
-  return <div className="page-content"><PageHead title="Bedrift" sub="Virksomhetsinformasjon og SNAR-avtale" /><div className="company-grid"><div className="company-card"><div className="eyebrow">VIRKSOMHET</div><InfoRow label="Firmanavn" value={me.name}/><InfoRow label="Organisasjonsnummer" value={me.org_number || '—'}/><InfoRow label="Kontaktperson" value={me.contact_name || user?.fullName || '—'}/><InfoRow label="E-post" value={me.contact_email || user?.email || '—'}/><InfoRow label="Telefon" value={me.contact_phone || '—'}/><InfoRow label="Bankkonto" value={maskBank(me.bank_account)}/></div><div className="company-side"><div className="agreement-card"><div className="eyebrow">SNAR-AVTALE</div><span className="field-label">Provisjon</span><strong className="agreement-rate">{rate}%</strong><span className="field-label">Aktiv siden</span><b className="mono agreement-date">{fmtDate(me.created_at)}</b><span className="field-label">Status</span><b className={active ? 'status-green' : 'status-red'}>{active ? 'Aktiv' : 'Suspendert'}</b></div><div className="support-card"><div className="eyebrow">SUPPORT</div><p>Trenger du hjelp med konto, sjåfør eller oppgjør?</p><a href="https://snarapp.no/help">Kontakt SNAR →</a></div></div></div><ErrorBox message={err} />
+  return <div className="page-content"><PageHead title="Bedrift" sub="Virksomhetsinformasjon og SNAR-avtale" /><div className="company-grid"><div className="company-card"><div className="eyebrow">VIRKSOMHET</div><InfoRow label="Firmanavn" value={me.name}/><InfoRow label="Organisasjonsnummer" value={me.org_number || '—'}/><InfoRow label="Kontaktperson" value={me.contact_name || user?.fullName || '—'}/><InfoRow label="E-post" value={me.contact_email || user?.email || '—'}/><InfoRow label="Telefon" value={me.contact_phone || '—'}/><InfoRow label="Bankkonto" value={maskBank(me.bank_account, me.bank_account_last4)}/></div><div className="company-side"><div className="agreement-card"><div className="eyebrow">SNAR-AVTALE</div><span className="field-label">Provisjon</span><strong className="agreement-rate">{rate}%</strong><span className="field-label">Aktiv siden</span><b className="mono agreement-date">{fmtDate(me.created_at)}</b><span className="field-label">Status</span><b className={active ? 'status-green' : 'status-red'}>{active ? 'Aktiv' : 'Suspendert'}</b></div><div className="support-card"><div className="eyebrow">SUPPORT</div><p>Trenger du hjelp med konto, sjåfør eller oppgjør?</p><a href="https://snarapp.no/help">Kontakt SNAR →</a></div></div></div><ErrorBox message={err} />
   </div>;
 }
 function InfoRow({ label, value }: { label: string; value: React.ReactNode }) { return <div className="info-row"><span>{label}</span><b>{value}</b></div>; }

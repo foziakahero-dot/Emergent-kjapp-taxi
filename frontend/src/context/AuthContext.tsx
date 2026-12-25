@@ -16,6 +16,7 @@ export type User = {
   legal_accepted?: boolean;
   customer_photo_version?: string;
   google_linked?: boolean;
+  totp_enabled?: boolean;
   apple_linked?: boolean;
 } | null;
 
@@ -120,7 +121,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // native, so it must not silently fall back to an empty config.
       ? await googleIdentity(await authApi.nativeConfig()) : await appleIdentity();
     if (!identity || epoch !== sessionEpoch.current) return null;
-    const res = typeof identity === 'string' ? await authApi.nativeSignIn(provider, identity) : identity.session;
+    const res = await authApi.nativeSignIn(provider, identity);
     if (epoch !== sessionEpoch.current) return null;
     if (!res.token || res.user?.role !== 'user') throw new Error('Innloggingen kunne ikke bekreftes.');
     await storage.setItem(TOKEN_KEY, res.token);

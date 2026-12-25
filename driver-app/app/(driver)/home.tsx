@@ -604,10 +604,13 @@ export default function DriverHome() {
     wheelchair: 'Rullestol', large_luggage: 'Stor bagasje', pet: 'Kjæledyr',
     hearing_impaired: 'Hørselsbehov', visual_impaired: 'Synsbehov', child_seat: 'Barnesete',
   };
-  const tripExtras = (t: any) => {
+  // Active trip may show special-needs details; a pending offer must not
+  // (allowlist payload — equipment codes are rendered by OfferSheet instead).
+  const tripExtras = (t: any, isOffer = false) => {
     const bits: string[] = [];
-    if (Array.isArray(t?.stops) && t.stops.length) bits.push(`${t.stops.length} ekstra stopp`);
-    if (Array.isArray(t?.special_needs) && t.special_needs.length) bits.push(t.special_needs.map((x: string) => needLabels[x] || x).join(' · '));
+    const stopCount = Array.isArray(t?.stops) ? t.stops.length : (t?.stops_count || 0);
+    if (stopCount) bits.push(`${stopCount} ekstra stopp`);
+    if (!isOffer && Array.isArray(t?.special_needs) && t.special_needs.length) bits.push(t.special_needs.map((x: string) => needLabels[x] || x).join(' · '));
     return bits.join(' · ');
   };
 
@@ -667,8 +670,8 @@ export default function DriverHome() {
       <BlurTargetView ref={mapTarget} style={StyleSheet.absoluteFill}><Map
         style={StyleSheet.absoluteFill}
         user={null}
-        pickup={current ? mapPickup : (firstOffer ? { lat: firstOffer.pickup_lat, lng: firstOffer.pickup_lng } : null)}
-        dropoff={current ? mapDropoff : (firstOffer ? { lat: firstOffer.dropoff_lat, lng: firstOffer.dropoff_lng } : null)}
+        pickup={current ? mapPickup : (firstOffer && Number.isFinite(firstOffer.pickup_lat) && Number.isFinite(firstOffer.pickup_lng) ? { lat: firstOffer.pickup_lat, lng: firstOffer.pickup_lng } : null)}
+        dropoff={current ? mapDropoff : (firstOffer && Number.isFinite(firstOffer.dropoff_lat) && Number.isFinite(firstOffer.dropoff_lng) ? { lat: firstOffer.dropoff_lat, lng: firstOffer.dropoff_lng } : null)}
         route={navigation.active ? navigation.coordinates : current ? mapRoute : firstOffer?.geometry?.coordinates}
         navigationFollow={navigation.active}
         activeCar={loc}
@@ -685,7 +688,7 @@ export default function DriverHome() {
         summary={summary} current={current} completed={completedTrip} offer={firstOffer}
         offerRemaining={offerRemaining} offerExpired={offerExpired} offerDistance={offerDistance} offerDuration={offerDuration}
         gpsReady={Boolean(loc) && !gpsBlocked.current} minimized={tripMinimized}
-        extras={tripExtras(current || firstOffer)}
+        extras={current ? tripExtras(current) : tripExtras(firstOffer, true)}
         onOnline={() => void toggleOnline()}
         onAccept={() => firstOffer && void accept(firstOffer.trip_id)}
         onDecline={() => firstOffer && void decline(firstOffer.trip_id)}

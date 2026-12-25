@@ -133,7 +133,7 @@ def test_application_documents_must_belong_to_the_application():
     async def check():
         raw = mongomock.MongoClient().db
         db = SimpleNamespace(uploaded_files=Collection(raw.uploaded_files))
-        validate = extracted("_validate_fleet_application_uploads", {"db":db,"HTTPException":HTTPException})
+        import hashlib as _h; validate = extracted("_validate_fleet_application_uploads", {"db":db,"HTTPException":HTTPException,"_sha256_token":lambda t:_h.sha256(str(t).encode()).hexdigest()})
         docs = {}
         for kind in ("firmaattest","loyvebevis","vognkort","forsikring","bank"):
             docs[kind] = {"path":kind}

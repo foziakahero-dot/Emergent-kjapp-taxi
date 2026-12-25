@@ -1,7 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 
-const isSession = (key: string) => key === 'kjapp_token' || key === 'kjapp_driver_token';
+// Session tokens and the driver device-binding id live in SecureStore
+// (iOS Keychain / Android Keystore), never in plaintext AsyncStorage.
+// AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: background location/push polling must
+// read the token while the device is locked, but the entry must never migrate
+// to another device via backup. (Expo v57 docs mark this constant deprecated
+// in favour of AFTER_FIRST_UNLOCK, which would drop the device binding.)
+const SECURE_KEYS = new Set(['kjapp_token', 'kjapp_driver_token', 'kjapp_driver_installation_id_v1']);
+const isSession = (key: string) => SECURE_KEYS.has(key);
 const options = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 export const storage = {
   async getItem(key: string): Promise<string | null> {
