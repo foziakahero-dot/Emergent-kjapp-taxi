@@ -7,6 +7,7 @@ from pathlib import Path
 
 import jwt
 import pytest
+from unittest.mock import AsyncMock
 from fastapi.testclient import TestClient
 from starlette.requests import Request
 
@@ -610,6 +611,7 @@ def test_parallel_password_reset_claims_token_once_and_revokes_sessions(monkeypa
         password_reset_tokens=tokens,
         users=users,
         login_attempts=attempts,
+        refresh_tokens=SimpleNamespace(update_many=AsyncMock()),
     ))
 
     async def no_rate_limit(*_args):

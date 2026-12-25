@@ -50,4 +50,4 @@ def test_change_password_clears_temporary_flag_and_revokes_sessions():
     assert "asyncio.to_thread(verify_password, body.current_password" in body
     assert '"$unset": {"must_reset_password": ""}' in body
     assert '"tokens_valid_after": cutoff' in body
-    assert "create_access_token(" in body
+    assert "issue_session(" in body  # P2 rotating refresh session

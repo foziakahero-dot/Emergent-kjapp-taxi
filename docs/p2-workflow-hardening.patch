@@ -1,0 +1,200 @@
+diff --git a/.github/workflows/admin-web-check.yml b/.github/workflows/admin-web-check.yml
+index b283e74..fdd6104 100644
+--- a/.github/workflows/admin-web-check.yml
++++ b/.github/workflows/admin-web-check.yml
+@@ -16,6 +16,9 @@ on:
+       - '.github/workflows/admin-web-check.yml'
+   workflow_dispatch:
+ 
++permissions:
++  contents: read
++
+ jobs:
+   build:
+     runs-on: ubuntu-latest
+@@ -23,8 +26,8 @@ jobs:
+       run:
+         working-directory: admin-web
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+         with:
+           node-version: 22
+       - name: Install dependencies
+diff --git a/.github/workflows/beta-gate.yml b/.github/workflows/beta-gate.yml
+index fb7e2bc..a624844 100644
+--- a/.github/workflows/beta-gate.yml
++++ b/.github/workflows/beta-gate.yml
+@@ -24,8 +24,8 @@ jobs:
+     name: Backend syntax
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-python@v5
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
++      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+         with:
+           python-version: '3.12'
+       - name: Compile backend Python
+@@ -38,8 +38,8 @@ jobs:
+       run:
+         working-directory: admin-web
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+         with:
+           node-version: 22
+           cache: npm
+@@ -54,8 +54,8 @@ jobs:
+       run:
+         working-directory: marketing-web
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+         with:
+           node-version: 22
+           cache: npm
+@@ -70,8 +70,8 @@ jobs:
+       run:
+         working-directory: frontend
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+         with:
+           node-version: 22
+           cache: npm
+@@ -87,8 +87,8 @@ jobs:
+       run:
+         working-directory: driver-app
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+         with:
+           node-version: 22
+           cache: npm
+diff --git a/.github/workflows/customer-apk.yml b/.github/workflows/customer-apk.yml
+index ce204c2..a555a32 100644
+--- a/.github/workflows/customer-apk.yml
++++ b/.github/workflows/customer-apk.yml
+@@ -32,7 +32,7 @@ jobs:
+       EXPO_PUBLIC_SOURCE_SHA: ${{ inputs.expected_sha }}
+     steps:
+       - name: Checkout exact Customer QA ref
+-        uses: actions/checkout@v4
++        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+         with:
+           ref: ${{ inputs.source_ref }}
+           fetch-depth: 1
+@@ -71,7 +71,7 @@ jobs:
+           grep -q 'cars/nearby' frontend/src/components/InteractiveMapFallback.tsx
+ 
+       - name: Setup Node
+-        uses: actions/setup-node@v4
++        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+         with:
+           node-version: '22'
+           cache: npm
+diff --git a/.github/workflows/fleet-web-check.yml b/.github/workflows/fleet-web-check.yml
+index b9fbc8e..d484878 100644
+--- a/.github/workflows/fleet-web-check.yml
++++ b/.github/workflows/fleet-web-check.yml
+@@ -15,6 +15,9 @@ on:
+       - '.github/workflows/fleet-web-check.yml'
+   workflow_dispatch:
+ 
++permissions:
++  contents: read
++
+ jobs:
+   build:
+     runs-on: ubuntu-latest
+@@ -22,8 +25,8 @@ jobs:
+       run:
+         working-directory: fleet-web
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+         with:
+           node-version: 22
+       - name: Install dependencies
+diff --git a/.github/workflows/ios-build.yml b/.github/workflows/ios-build.yml
+index 97172cf..8bb75ce 100644
+--- a/.github/workflows/ios-build.yml
++++ b/.github/workflows/ios-build.yml
+@@ -3,6 +3,9 @@ name: KJAPP Expo iOS (manual disabled placeholder)
+ on:
+   workflow_dispatch:
+ 
++permissions:
++  contents: read
++
+ jobs:
+   ios-smoke-disabled:
+     runs-on: ubuntu-latest
+diff --git a/.github/workflows/qa-android-eas.yml b/.github/workflows/qa-android-eas.yml
+index b857141..77a033a 100644
+--- a/.github/workflows/qa-android-eas.yml
++++ b/.github/workflows/qa-android-eas.yml
+@@ -41,7 +41,7 @@ jobs:
+       QA_APP_DIRECTORY: ${{ inputs.app_directory }}
+       QA_ANDROID_CERT_SHA1: ${{ inputs.app_directory == 'frontend' && vars.SNAR_CUSTOMER_QA_ANDROID_SHA1 || vars.SNAR_DRIVER_QA_ANDROID_SHA1 }}
+     steps:
+-      - uses: actions/checkout@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+         with:
+           ref: qa/snar-v10-phase5-staging-e2e
+           fetch-depth: 1
+@@ -57,7 +57,7 @@ jobs:
+             echo "EXPO_TOKEN_PRESENT=false"
+           fi
+ 
+-      - uses: actions/setup-node@v4
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+         with:
+           node-version: '22'
+           cache: npm
+@@ -115,7 +115,7 @@ jobs:
+           ACTUAL_CERT=$(sed -n 's/^Signer #1 certificate SHA-1 digest: //p' "$RUNNER_TEMP/snar-certificate.txt" | tr '[:upper:]' '[:lower:]')
+           test "$ACTUAL_CERT" = "$EXPECTED_CERT"
+ 
+-      - uses: actions/upload-artifact@v4
++      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+         if: ${{ !inputs.diagnostic_only }}
+         with:
+           name: SNAR-QA-${{ inputs.app_directory }}-${{ inputs.expected_sha }}
+diff --git a/.github/workflows/qa-panel-release-gate.yml b/.github/workflows/qa-panel-release-gate.yml
+index 07d3f46..2bea357 100644
+--- a/.github/workflows/qa-panel-release-gate.yml
++++ b/.github/workflows/qa-panel-release-gate.yml
+@@ -33,8 +33,8 @@ jobs:
+       PW_CHANNEL: chromium
+       VITE_API_BASE: /api
+     steps:
+-      - uses: actions/checkout@v4
+-      - uses: actions/setup-node@v4
++      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
++      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+         with:
+           node-version: 22
+           cache: npm
+@@ -58,7 +58,7 @@ jobs:
+         run: node ../scripts/panel-proxy-routing.test.mjs
+       - name: Retain synthetic test evidence
+         if: always()
+-        uses: actions/upload-artifact@v4
++        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+         with:
+           name: qa-panel-${{ matrix.panel }}-${{ github.sha }}
+           path: ${{ matrix.panel }}/qa-evidence/*.png

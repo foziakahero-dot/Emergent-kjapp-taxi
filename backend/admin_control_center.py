@@ -30,6 +30,20 @@ from stripe_fleet import ensure_fleet_account
 ADMIN_PERMISSIONS = ("operations", "finance", "support", "communications", "system")
 
 
+def validate_broadcast_url(url) -> str:
+    """P2: broadcast deep-link allowlist — relative in-app paths or our own
+    https domains only, never arbitrary external/phishing URLs."""
+    url = (url or "/app").strip()
+    if url.startswith("/") and not url.startswith("//") and "\\" not in url:
+        return url
+    if url.startswith("https://"):
+        host = url[8:].split("/")[0].split(":")[0].lower()
+        if any(host == h or host.endswith("." + h)
+               for h in ("kjappapp.no", "snarapp.no")):
+            return url
+    raise HTTPException(400, "Ugyldig broadcast-URL: kun relativ sti eller kjappapp.no/snarapp.no")
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -124,7 +138,7 @@ def install_admin_control_center(
         audience: Literal["all", "customers", "drivers", "fleet_owners", "fleet"]
         fleet_id: Optional[str] = None
         channels: list[Literal["push", "email"]] = ["push"]
-        url: Optional[str] = "/app"
+        url: Optional[str] = Field(default="/app", max_length=512)
 
     class AdminUserCreate(BaseModel):
         email: str
@@ -667,6 +681,7 @@ def install_admin_control_center(
 
     @api.post("/admin/control/communications")
     async def send_broadcast(body: BroadcastRequest, current=Depends(require_admin)):
+        body.url = validate_broadcast_url(body.url)
         if not body.channels:
             raise HTTPException(400, "Velg minst én kanal")
         users = await recipient_users(body.audience, body.fleet_id)

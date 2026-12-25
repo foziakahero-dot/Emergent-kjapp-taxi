@@ -1,10 +1,11 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-const BACKEND = (process.env.EXPO_PUBLIC_BACKEND_URL || 'https://api.kjappapp.no').replace(/\/$/, '');
+const BACKEND = (process.env.EXPO_PUBLIC_BACKEND_URL || '').trim().replace(/\/$/, '');
 let installed = false;
 
 async function report(error: any, isFatal: boolean) {
+  if (!BACKEND) return;
   try {
     await fetch(`${BACKEND}/api/client-errors`, {
       method: 'POST',

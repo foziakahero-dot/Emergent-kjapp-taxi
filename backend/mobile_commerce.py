@@ -69,7 +69,7 @@ def native_identity_config(client="customer"):
 
 def install_mobile_commerce(api, db, *, stripe, get_current_user, require_customer,
         require_fleet_owner, rate_limit, verify_google, apple_keys, hash_password,
-        create_access_token, create_twofa_token, set_auth_cookie, user_public,
+        create_access_token, create_twofa_token, set_auth_cookie, user_public, issue_session=None,
         apply_driver_risk, require_active_fleet, real_trip_filter, mark_paid, send_receipts,
         on_customer_created=None):
 
@@ -127,9 +127,12 @@ def install_mobile_commerce(api, db, *, stripe, get_current_user, require_custom
         await db.users.update_one({"_id": user["_id"]}, {"$set": updates})
         user = await db.users.find_one({"_id": user["_id"]})
         user = await apply_driver_risk(user, body.device_id, body.client, on_login=True)
-        token = create_access_token(uid, user["email"])
-        set_auth_cookie(response, token)
-        return {"token": token, "user": user_public(user)}
+        if issue_session is not None:
+            session = await issue_session(uid, user["email"])
+        else:
+            session = {"token": create_access_token(uid, user["email"])}
+        set_auth_cookie(response, session["token"])
+        return {**session, "user": user_public(user)}
 
     @api.get("/auth/native/config")
     async def identity_config(client: Literal["customer", "driver"] = "customer"):

@@ -221,8 +221,8 @@ function MustResetCard() {
       {err ? <div className="error-banner">{err}</div> : null}
       <div className="field"><label className="label">Nåværende passord</label>
         <input className="input" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} required /></div>
-      <div className="field"><label className="label">Nytt passord (minst 8 tegn)</label>
-        <input className="input" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required minLength={8} /></div>
+      <div className="field"><label className="label">Nytt passord (minst 12 tegn)</label>
+        <input className="input" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} required minLength={12} /></div>
       <button className="btn btn-primary full" disabled={busy}>{busy ? 'Lagrer…' : 'Bytt passord'}</button>
     </form>
   );

@@ -111,7 +111,7 @@ export default function DriverSignup() {
   };
   const goDocuments = (e: FormEvent) => {
     e.preventDefault(); setErr('');
-    if (form.password.length < 8) { setErr('Passord må ha minst 8 tegn.'); return; }
+    if (form.password.length < 12) { setErr('Passord må ha minst 12 tegn.'); return; }
     if (form.password !== form.passwordAgain) { setErr('Passordene er ikke like.'); return; }
     if (!acceptedTerms) { setErr('Du må godta sjåførvilkår og personvern.'); return; }
     setStep('documents');
@@ -213,7 +213,7 @@ export default function DriverSignup() {
         <h1>Lag et passord</h1>
         <p>Dette bruker du til å logge inn i den separate SNAR Driver-appen.</p>
         <form className="driver-form" onSubmit={goDocuments}>
-          <label><span>PASSORD</span><input type="password" value={form.password} onChange={(e)=>setForm(s=>({...s,password:e.target.value}))} placeholder="Minst 8 tegn" /></label>
+          <label><span>PASSORD</span><input type="password" value={form.password} onChange={(e)=>setForm(s=>({...s,password:e.target.value}))} placeholder="Minst 12 tegn" /></label>
           <label><span>GJENTA PASSORD</span><input type="password" value={form.passwordAgain} onChange={(e)=>setForm(s=>({...s,passwordAgain:e.target.value}))} placeholder="Gjenta passord" /></label>
           <label className="driver-terms"><input type="checkbox" checked={acceptedTerms} onChange={(e)=>setAcceptedTerms(e.target.checked)} /><span>Jeg godtar <a href={`${PUBLIC_SITE_URL}/vilkar`} target="_blank" rel="noreferrer">sjåførvilkårene</a> og har lest <a href={`${PUBLIC_SITE_URL}/personvern`} target="_blank" rel="noreferrer">personvernerklæringen</a>.</span></label>
           {err ? <div className="driver-error">{err}</div> : null}

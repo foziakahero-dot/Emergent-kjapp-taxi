@@ -25,7 +25,7 @@ from test_fleet_invitation_delivery import Collection
 def database():
     raw = mongomock.MongoClient(tz_aware=True).db
     raw.users.create_index('email', unique=True)
-    return raw, SimpleNamespace(users=Collection(raw.users), onboarding_email_outbox=Collection(raw.onboarding_email_outbox))
+    return raw, SimpleNamespace(users=Collection(raw.users), onboarding_email_outbox=Collection(raw.onboarding_email_outbox), refresh_tokens=Collection(raw.refresh_tokens))
 
 
 def test_qa_resend_never_inherits_shared_keys(monkeypatch):

@@ -155,7 +155,9 @@ def test_driver_login_is_role_scoped_and_supports_email_or_phone():
     assert 'lookup = {"role": "driver", "email": identifier.lower()}' in login
     assert '"phone": {"$regex": phone_pattern}' in login
     assert '"role": "driver"' in login
-    assert 'verify_password, body.password, user["password_hash"]' in login
+    # P2 timing equalisation: bcrypt always runs (dummy hash for unknown users)
+    assert 'verify_password, body.password, stored_hash' in login
+    assert '_dummy_password_hash()' in login
 
 
 

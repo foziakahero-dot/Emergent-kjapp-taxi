@@ -45,13 +45,18 @@ class Collection:
         return call
 
 
+async def _issue_session_stub(user_id, email, family_id=None):
+    return {"token": "fixture-token", "refresh_token": "fixture-refresh",
+            "token_type": "bearer", "expires_in": 86400}
+
+
 class InviteTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.env = patch.dict(os.environ, {"SENDGRID_API_KEY": "", "KJAPP_FLEET_URL": "https://fleet.kjappapp.no"})
         self.env.start(); self.addCleanup(self.env.stop)
         raw = mongomock.MongoClient().db
         self.raw = raw
-        self.db = SimpleNamespace(**{n: Collection(raw[n]) for n in ('users', 'fleets', 'fleet_vehicles', 'driver_invites', 'uploaded_files')})
+        self.db = SimpleNamespace(**{n: Collection(raw[n]) for n in ('users', 'fleets', 'fleet_vehicles', 'driver_invites', 'uploaded_files', 'refresh_tokens')})
         async def rate(*args): pass
         async def confirmation(*args): return 'not_configured'
         self.mail = Mock(return_value=False)
@@ -64,7 +69,8 @@ class InviteTests(unittest.IsolatedAsyncioTestCase):
                        Depends=lambda _: None, require_fleet_owner=None, require_admin=None,
                        db=self.db, send_email=self.mail, hashlib=hashlib, uuid=uuid, ReturnDocument=ReturnDocument, email_configured=email_configured, _enforce_rate_limit=rate, queue_confirmation=confirmation,
                        hash_password=lambda _: 'test-hash', create_access_token=lambda *a:'test-token',
-                       set_auth_cookie=lambda *a: None)
+                       set_auth_cookie=lambda *a: None, PASSWORD_MIN_LENGTH=12,
+                       issue_session=_issue_session_stub)
         names = {'DriverInviteRequest','DriverSignupRequest','_invite_expired','email_driver_invite_html',
                  '_sha256_token','_token_match_filter','_find_by_token','_validate_driver_invite_doc',
                  '_driver_invite_url','_driver_invite_result','_deliver_driver_invite',

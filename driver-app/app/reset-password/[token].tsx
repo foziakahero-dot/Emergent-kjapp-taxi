@@ -31,7 +31,7 @@ export default function DriverResetPassword() {
 
   const submit = async () => {
     setError('');
-    if (password.length < 8) return setError('Passord må ha minst 8 tegn.');
+    if (password.length < 12) return setError('Passord må ha minst 12 tegn.');
     if (password !== again) return setError('Passordene er ikke like.');
     setBusy(true);
     try {
@@ -57,7 +57,7 @@ export default function DriverResetPassword() {
           </> : null}
           {state==='form' ? <>
             <BrandBadge size={44} /><Text style={s.eyebrow}>SNAR SJÅFØR</Text><Text style={s.title}>Velg nytt passord</Text><Text style={s.sub}>Det nye passordet gjelder straks.</Text>
-            <Text style={s.fieldLabel}>NYTT PASSORD</Text><View style={s.field}><TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="Minst 8 tegn" placeholderTextColor={colors.textMuted} autoComplete="new-password" style={s.input}/></View>
+            <Text style={s.fieldLabel}>NYTT PASSORD</Text><View style={s.field}><TextInput value={password} onChangeText={setPassword} secureTextEntry placeholder="Minst 12 tegn" placeholderTextColor={colors.textMuted} autoComplete="new-password" style={s.input}/></View>
             <Text style={[s.fieldLabel,{marginTop:16}]}>GJENTA PASSORD</Text><View style={s.field}><TextInput value={again} onChangeText={setAgain} secureTextEntry placeholder="Gjenta passord" placeholderTextColor={colors.textMuted} autoComplete="new-password" style={s.input}/></View>
             {error ? <Text style={s.error}>{error}</Text> : null}
             <Pressable onPress={submit} disabled={busy} style={{marginTop:18}}><LinearGradient colors={busy?[colors.lineStrong,colors.lineStrong]:[colors.accent,colors.accentDim]} start={{x:0,y:0}} end={{x:1,y:0}} style={s.primaryButton}><Text style={s.primaryText}>{busy?'Lagrer…':'Lagre nytt passord'}</Text></LinearGradient></Pressable>

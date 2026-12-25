@@ -92,6 +92,21 @@ DB_NAME = os.environ["DB_NAME"]
 JWT_SECRET = os.environ["JWT_SECRET"]
 JWT_ALGORITHM = "HS256"
 
+# P2: password policy for NEW/changed passwords only. Existing accounts with
+# shorter passwords keep working until they change/reset (no lockout).
+PASSWORD_MIN_LENGTH = 12
+# P2: short-lived access tokens + rotating refresh tokens (see issue_session).
+# Existing 7-day tokens stay valid until their own exp, so nobody is logged
+# out abruptly by deploying this. ACCESS_TOKEN_TTL_HOURS is an ops override.
+try:
+    ACCESS_TOKEN_TTL_HOURS = max(1, min(168, int(os.environ.get("ACCESS_TOKEN_TTL_HOURS", "24"))))
+except ValueError:
+    ACCESS_TOKEN_TTL_HOURS = 24
+try:
+    REFRESH_TOKEN_TTL_DAYS = max(1, min(90, int(os.environ.get("REFRESH_TOKEN_TTL_DAYS", "30"))))
+except ValueError:
+    REFRESH_TOKEN_TTL_DAYS = 30
+
 # ------------------ Environment / security hardening ------------------
 ALLOWED_APP_ENVS = {"development", "dev", "test", "local", "qa", "staging", "production"}
 
@@ -577,12 +592,60 @@ def create_access_token(user_id: str, email: str) -> str:
     payload = {
         "sub": user_id,
         "email": email,
-        "exp": now + timedelta(days=7),
+        "iss": "kjapp-snar",
+        "exp": now + timedelta(hours=ACCESS_TOKEN_TTL_HOURS),
         "type": "access",
         "iat": now.timestamp(),
         "jti": secrets.token_urlsafe(24),
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def _refresh_token_hash(token: str) -> str:
+    return hashlib.sha256(str(token).encode("utf-8")).hexdigest()
+
+
+async def issue_session(user_id: str, email: str, family_id: Optional[str] = None) -> dict:
+    """P2: issue a short access token plus a rotating refresh token.
+
+    Only the SHA-256 hash of the refresh token is stored. Each login starts a
+    new token family; /auth/refresh rotates within the family and revokes the
+    whole family if an already-rotated token is presented again (reuse =
+    probable theft)."""
+    refresh_token = secrets.token_urlsafe(48)
+    now = datetime.now(timezone.utc)
+    await db.refresh_tokens.insert_one({
+        "token_hash": _refresh_token_hash(refresh_token),
+        "family_id": family_id or uuid.uuid4().hex,
+        "user_id": str(user_id),
+        "created_at": now,
+        "expires_at": now + timedelta(days=REFRESH_TOKEN_TTL_DAYS),
+        "revoked_at": None,
+    })
+    return {
+        "token": create_access_token(str(user_id), email),
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "expires_in": ACCESS_TOKEN_TTL_HOURS * 3600,
+    }
+
+
+async def revoke_all_refresh_tokens(user_id: str) -> None:
+    await db.refresh_tokens.update_many(
+        {"user_id": str(user_id), "revoked_at": None},
+        {"$set": {"revoked_at": datetime.now(timezone.utc), "revoke_reason": "all_sessions"}},
+    )
+
+
+_DUMMY_PASSWORD_HASH = None
+
+
+def _dummy_password_hash() -> str:
+    """Real bcrypt hash used to equalise login timing for unknown users."""
+    global _DUMMY_PASSWORD_HASH
+    if _DUMMY_PASSWORD_HASH is None:
+        _DUMMY_PASSWORD_HASH = hash_password(secrets.token_urlsafe(32))
+    return _DUMMY_PASSWORD_HASH
 
 
 def create_twofa_token(user_id: str) -> str:
@@ -970,9 +1033,11 @@ def require_customer(current=Depends(get_current_user)):
 
 # ------------------ Models ------------------
 class RegisterRequest(BaseModel):
-    fullName: str
-    email: str
-    phone: Optional[str] = None
+    fullName: str = Field(min_length=1, max_length=120)
+    email: str = Field(min_length=3, max_length=254)
+    phone: Optional[str] = Field(default=None, max_length=32)
+    # Honeypot (same pattern as marketing waitlist): real clients leave blank.
+    website: Optional[str] = Field(default="", max_length=200)
     password: str
     accepted_terms: bool = False
     legal_version: str = CURRENT_LEGAL_VERSION
@@ -1638,6 +1703,57 @@ async def progress_trip(trip_id: str):
     return
 
 
+# ------------------ Retention (P2) ------------------
+# Defined retention windows; see docs/RETENTION.md for the full policy incl.
+# records kept longer for legal/accounting reasons (trips, payments,
+# receipts, safety cases are NOT auto-deleted here).
+RETENTION_POSITION_HOURS = 24
+RETENTION_TRIP_MESSAGES_DAYS = 730
+RETENTION_AI_CHAT_DAYS = 180
+RETENTION_TRANSLATION_CACHE_DAYS = 7
+RETENTION_BROADCAST_DAYS = 730
+
+
+async def run_retention_purge(db, now: Optional[datetime] = None) -> dict:
+    """Delete/expire ephemeral personal data past its retention window.
+
+    Only clearly ephemeral collections are touched. Timestamps in these
+    collections are ISO strings, so lexicographic $lt comparison is exact."""
+    now = now or datetime.now(timezone.utc)
+    def iso(days=0, hours=0):
+        return (now - timedelta(days=days, hours=hours)).isoformat()
+    counts = {}
+    stale = await db.users.update_many(
+        {"last_location_at": {"$lt": iso(hours=RETENTION_POSITION_HOURS), "$type": "string"}},
+        {"$set": {"online": False},
+         "$unset": {"last_lat": "", "last_lng": "", "last_heading": "", "last_location_at": ""}},
+    )
+    counts["stale_positions_cleared"] = stale.modified_count
+    for name, collection, cutoff in (
+        ("trip_messages", db.trip_messages, iso(days=RETENTION_TRIP_MESSAGES_DAYS)),
+        ("chat_messages", db.chat_messages, iso(days=RETENTION_AI_CHAT_DAYS)),
+        ("translation_cache", db.translation_cache, iso(days=RETENTION_TRANSLATION_CACHE_DAYS)),
+        ("admin_broadcasts", db.admin_broadcasts, iso(days=RETENTION_BROADCAST_DAYS)),
+    ):
+        result = await collection.delete_many({"created_at": {"$lt": cutoff, "$type": "string"}})
+        counts[name] = result.deleted_count
+    expired = await db.client_errors.delete_many({"expires_at": {"$lt": now}})
+    counts["client_errors"] = expired.deleted_count
+    return counts
+
+
+async def _retention_loop():
+    while True:
+        await asyncio.sleep(3600)
+        try:
+            counts = await run_retention_purge(db)
+            if any(counts.values()):
+                print(f"[retention] purge: {counts}")
+        except Exception as exc:  # never take the API down for retention
+            print(f"[retention] purge failed: {type(exc).__name__}")
+        await asyncio.sleep(23 * 3600)
+
+
 # ------------------ Lifespan ------------------
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -1701,6 +1817,10 @@ async def lifespan(app: FastAPI):
     await ensure_marketing_waitlist_indexes(db)
     await db.trip_share_tokens.create_index("token_hash", unique=True)
     await db.trip_share_tokens.create_index("expires_at", expireAfterSeconds=0)
+    await db.refresh_tokens.create_index("token_hash", unique=True)
+    await db.refresh_tokens.create_index("expires_at", expireAfterSeconds=0)
+    await db.refresh_tokens.create_index([("family_id", 1), ("revoked_at", 1)])
+    await db.refresh_tokens.create_index([("user_id", 1), ("revoked_at", 1)])
     await db.safety_events.create_index([("trip_id", 1), ("created_at", -1)])
     await db.service_areas.create_index([("active", 1), ("name", 1)])
 
@@ -1718,8 +1838,11 @@ async def lifespan(app: FastAPI):
         pub_b64 = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
         await db.vapid.insert_one({"_id": "keys", "private_pem": priv_pem, "public_key": pub_b64})
 
-    # Clean up legacy fake fleet drivers (from earlier seed) — one-time migration
-    await db.drivers.delete_many({})
+    # P2: destructive legacy cleanups are one-time migrations, not something
+    # to repeat on every boot. Run explicitly with LEGACY_DRIVERS_PURGE=true
+    # once, then unset it.
+    if os.environ.get("LEGACY_DRIVERS_PURGE", "").lower() == "true":
+        await db.drivers.delete_many({})
 
     # No more fake seed drivers — only real drivers who accept invites will populate db.users {role: driver}
     # Legacy `drivers` collection kept ONLY as fallback for orphaned invites; new invites reference user directly.
@@ -1934,9 +2057,12 @@ async def lifespan(app: FastAPI):
         print(f"[seed] forced {stale_demo.modified_count} simulated demo driver(s) offline (never shown on customer map)")
 
     # PRODUCTION RULE: no fabricated trips/accounts may ever reach the driver or customer app.
-    purged = await purge_synthetic_data(db)
-    if purged:
-        print(f"[seed] purged synthetic data: {purged}")
+    # P2: synthetic-data purge is opt-in one-time cleanup; the canonical
+    # _real_trip_filter already keeps synthetic records invisible on reads.
+    if os.environ.get("PURGE_SYNTHETIC_ON_STARTUP", "").lower() == "true":
+        purged = await purge_synthetic_data(db)
+        if purged:
+            print(f"[seed] purged synthetic data: {purged}")
 
     # Shared beta/staging/prod must never leave legacy seed/demo accounts usable.
     # The helper's production=True argument means "perform the destructive disable",
@@ -1954,6 +2080,7 @@ async def lifespan(app: FastAPI):
     integration_settings_task = asyncio.create_task(integration_settings.sync_loop())
     live_cars_task = asyncio.create_task(live_cars_stream.run())
     trip_status_task = asyncio.create_task(trip_status_stream.run())
+    retention_task = asyncio.create_task(_retention_loop())
 
     yield
 
@@ -1964,20 +2091,48 @@ async def lifespan(app: FastAPI):
     integration_settings_task.cancel()
     live_cars_task.cancel()
     trip_status_task.cancel()
-    await asyncio.gather(dispatch_task, receipt_delivery_task, reservation_task, confirmation_task, integration_settings_task, live_cars_task, trip_status_task, return_exceptions=True)
+    retention_task.cancel()
+    await asyncio.gather(dispatch_task, receipt_delivery_task, reservation_task, confirmation_task, integration_settings_task, live_cars_task, trip_status_task, retention_task, return_exceptions=True)
     await trip_status_stream.close()
     await live_cars_stream.close()
     await road_eta.close()
 
 
-app = FastAPI(lifespan=lifespan)
+# P2: no public OpenAPI/docs in production.
+app = FastAPI(
+    lifespan=lifespan,
+    docs_url=None if IS_PRODUCTION else "/docs",
+    redoc_url=None if IS_PRODUCTION else "/redoc",
+    openapi_url=None if IS_PRODUCTION else "/openapi.json",
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=compute_cors_origins(APP_ENV, os.environ.get("FRONTEND_URL", "")),
     allow_credentials=False,  # using Authorization header, not cookies for cross-origin
-    allow_methods=["*"],
-    allow_headers=["*"],
+    # P2: only the methods/headers the web + mobile clients actually use.
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "X-Request-ID"],
+    expose_headers=["X-Request-ID"],
 )
+
+
+def _apply_security_headers(response, request: Request) -> None:
+    """P2 conservative security headers. CSP is scoped to JSON API paths so
+    the admin/fleet web SPAs (served under /api/ops or their own domains)
+    are not broken; frame-ancestors still protects API responses."""
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault(
+        "Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+    if IS_PRODUCTION or request.headers.get("x-forwarded-proto", "").lower() == "https":
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    path = request.url.path
+    if path.startswith("/api/") and not path.startswith("/api/ops"):
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'none'; frame-ancestors 'none'; base-uri 'none'")
 
 
 @app.middleware("http")
@@ -1993,6 +2148,7 @@ async def request_id_middleware(request: Request, call_next):
             # per-customer subscriptions immediately after the canonical write.
             live_cars_stream.changed()
             trip_status_stream.changed()
+        _apply_security_headers(response, request)
         response.headers["X-Request-ID"] = rid
         elapsed_ms = (perf_counter() - started) * 1000
         timing = response.headers.get("Server-Timing")
@@ -2008,7 +2164,10 @@ async def request_id_middleware(request: Request, call_next):
     except Exception:
         print(f"[unhandled-error] request_id={rid} {request.method} {request.url.path}")
         traceback.print_exc()
-        return JSONResponse(status_code=500, content={"detail": "Intern serverfeil", "request_id": rid})
+        err = JSONResponse(status_code=500, content={"detail": "Intern serverfeil", "request_id": rid})
+        _apply_security_headers(err, request)
+        err.headers["X-Request-ID"] = rid
+        return err
 
 # ------------------ Routes ------------------
 @api.get("/")
@@ -2340,7 +2499,8 @@ PHOTON_HEADERS = {"User-Agent": "KJAPP/1.0 (contact: support@kjappapp.no)"}
 
 
 @api.get("/places/reverse")
-async def reverse_geocode_endpoint(lat: float, lng: float):
+async def reverse_geocode_endpoint(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180)):
+    await _enforce_rate_limit(request, "places-reverse", 240, 60)
     return await reverse_geocode(lat, lng)
 
 
@@ -2512,7 +2672,9 @@ async def search_places(q: str, request: Request, limit: int = 8):
 
 
 @api.post("/trips/estimate")
-async def trip_estimate(body: EstimateRequest):
+async def trip_estimate(body: EstimateRequest, request: Request = None):
+    if request is not None:
+        await _enforce_rate_limit(request, "trips-estimate", 120, 60)
     _require_launch_pickup(body.pickup_lat, body.pickup_lng)
     await _require_pickup_in_service_area(body.pickup_lat, body.pickup_lng)
     points = [(body.pickup_lat, body.pickup_lng)] + [(s.lat, s.lng) for s in body.stops] + [(body.dropoff_lat, body.dropoff_lng)]
@@ -2687,11 +2849,14 @@ async def create_public_support_ticket(body: PublicSupportRequest, request: Requ
 @api.post("/auth/register")
 async def register(body: RegisterRequest, request: Request, response: Response):
     await _enforce_rate_limit(request, "auth-register", 30, 3600)
+    if (body.website or "").strip():
+        # Honeypot: generic success shape, nothing stored (waitlist pattern).
+        return {"ok": True, "status": "registered"}
     email = body.email.strip().lower()
+    if len(body.password) < PASSWORD_MIN_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Passord må ha minst {PASSWORD_MIN_LENGTH} tegn")
     if await db.users.find_one({"email": email}):
         raise HTTPException(status_code=400, detail="E-post er allerede registrert")
-    if len(body.password) < 8:
-        raise HTTPException(status_code=400, detail="Passord må ha minst 8 tegn")
     if body.accepted_terms is not True:
         raise HTTPException(status_code=400, detail="Du må godta vilkår og personvern før kontoen opprettes")
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -2710,11 +2875,12 @@ async def register(body: RegisterRequest, request: Request, response: Response):
     except DuplicateKeyError:
         raise HTTPException(status_code=400, detail="E-post er allerede registrert") from None
     uid = str(result.inserted_id)
-    token = create_access_token(uid, email)
+    session = await issue_session(uid, email)
+    token = session["token"]
     set_auth_cookie(response, token)
     created_user = await db.users.find_one({"_id": result.inserted_id})
     await queue_customer_welcome(db, created_user)
-    return {"token": token, "user": user_public(created_user or {"_id": result.inserted_id, "email": email, "fullName": body.fullName, "phone": body.phone or "", "role": "user", "accepted_terms_at": now_iso})}
+    return {**session, "user": user_public(created_user or {"_id": result.inserted_id, "email": email, "fullName": body.fullName, "phone": body.phone or "", "role": "user", "accepted_terms_at": now_iso})}
 
 
 @api.post("/auth/login")
@@ -2754,7 +2920,12 @@ async def login(body: LoginRequest, request: Request, response: Response):
         # Generic web login is retained for admin/fleet portals.
         user = await db.users.find_one({"email": identifier.lower()})
 
-    if not user or not await asyncio.to_thread(verify_password, body.password, user["password_hash"]):
+    # Timing equalisation: always run bcrypt, even when the account does not
+    # exist or has no password (OAuth-only), so response time does not reveal
+    # whether the identifier is registered. Error stays generic.
+    stored_hash = (user or {}).get("password_hash") or _dummy_password_hash()
+    password_ok = await asyncio.to_thread(verify_password, body.password, stored_hash)
+    if not user or not user.get("password_hash") or not password_ok:
         await _record_failed_login(login_key, ip)
         raise HTTPException(status_code=401, detail="Feil innlogging")
     if user.get("disabled"):
@@ -2769,9 +2940,52 @@ async def login(body: LoginRequest, request: Request, response: Response):
         # Password verified, but 2FA is enabled — issue a short-lived challenge, not a session yet.
         return {"twofa_required": True, "twofa_token": create_twofa_token(uid)}
     account_email = str(user.get("email") or "").strip().lower()
-    token = create_access_token(uid, account_email)
-    set_auth_cookie(response, token)
-    return {"token": token, "user": user_public(user)}
+    session = await issue_session(uid, account_email)
+    set_auth_cookie(response, session["token"])
+    return {**session, "user": user_public(user)}
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str = Field(min_length=20, max_length=512)
+
+
+@api.post("/auth/refresh")
+async def refresh_session(body: RefreshRequest, request: Request, response: Response):
+    """P2 rotating refresh tokens with reuse detection.
+
+    The presented token is atomically consumed and a new pair is issued in
+    the same family. Presenting an already-rotated/revoked token revokes the
+    entire family (probable theft) and forces a fresh login everywhere."""
+    await _enforce_rate_limit(request, "auth-refresh", 60, 900)
+    now = datetime.now(timezone.utc)
+    token_hash = _refresh_token_hash(body.refresh_token)
+    consumed = await db.refresh_tokens.find_one_and_update(
+        {"token_hash": token_hash, "revoked_at": None, "expires_at": {"$gt": now}},
+        {"$set": {"revoked_at": now, "revoke_reason": "rotated"}},
+        return_document=ReturnDocument.AFTER,
+    )
+    if not consumed:
+        existing = await db.refresh_tokens.find_one({"token_hash": token_hash})
+        if existing and existing.get("revoked_at") is not None:
+            await db.refresh_tokens.update_many(
+                {"family_id": existing.get("family_id"), "revoked_at": None},
+                {"$set": {"revoked_at": now, "revoke_reason": "reuse_detected"}},
+            )
+        raise HTTPException(status_code=401, detail="Økten er utløpt. Logg inn på nytt.")
+    try:
+        user = await db.users.find_one({"_id": ObjectId(consumed["user_id"])})
+    except (InvalidId, TypeError):
+        user = None
+    if not user or user.get("disabled"):
+        await db.refresh_tokens.update_many(
+            {"family_id": consumed.get("family_id"), "revoked_at": None},
+            {"$set": {"revoked_at": now, "revoke_reason": "user_disabled"}},
+        )
+        raise HTTPException(status_code=401, detail="Økten er utløpt. Logg inn på nytt.")
+    session = await issue_session(str(user["_id"]), user.get("email") or "",
+                                  family_id=consumed.get("family_id"))
+    set_auth_cookie(response, session["token"])
+    return {**session, "user": user_public(user)}
 
 
 @api.post("/auth/logout")
@@ -2798,6 +3012,22 @@ async def logout(request: Request, response: Response):
                     {"$set": {"tokens_valid_after": datetime.now(timezone.utc).timestamp()}},
                 )
             if user_id:
+                # P2: revoke the refresh-token family presented by the client
+                # (body is optional for legacy clients).
+                try:
+                    payload_body = await request.json()
+                except Exception:
+                    payload_body = {}
+                presented = (payload_body or {}).get("refresh_token") if isinstance(payload_body, dict) else None
+                if presented:
+                    rec = await db.refresh_tokens.find_one(
+                        {"token_hash": _refresh_token_hash(str(presented))})
+                    if rec:
+                        await db.refresh_tokens.update_many(
+                            {"family_id": rec.get("family_id"), "revoked_at": None},
+                            {"$set": {"revoked_at": datetime.now(timezone.utc),
+                                      "revoke_reason": "logout"}},
+                        )
                 # Logout removes supply even if a device never toggled offline.
                 # An older device logout must not take a newer driver's session
                 # offline; its revoked JTI is still excluded from snapshots.
@@ -2906,9 +3136,9 @@ async def twofa_verify_login(body: TwoFAVerifyLoginRequest, request: Request, re
         codes.pop(used_idx)
         await db.users.update_one({"_id": user["_id"]}, {"$set": {"totp_backup_codes": codes}})
     uid = str(user["_id"])
-    token = create_access_token(uid, email)
-    set_auth_cookie(response, token)
-    return {"token": token, "user": user_public(user)}
+    session = await issue_session(uid, email)
+    set_auth_cookie(response, session["token"])
+    return {**session, "user": user_public(user)}
 
 
 # ---- Password reset via e-postlenke ----
@@ -2919,7 +3149,7 @@ class ForgotPasswordRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str = Field(min_length=20, max_length=512)
-    new_password: str = Field(min_length=8, max_length=256)
+    new_password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=256)
 
 
 def _password_reset_token_hash(token: str) -> str:
@@ -3007,8 +3237,8 @@ async def check_reset_token(token: str, request: Request):
 @api.post("/auth/reset-password")
 async def reset_password(body: ResetPasswordRequest, request: Request):
     await _enforce_rate_limit(request, "auth-reset", 30, 900)
-    if len(body.new_password) < 8:
-        raise HTTPException(status_code=400, detail="Passord må ha minst 8 tegn")
+    if len(body.new_password) < PASSWORD_MIN_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Passord må ha minst {PASSWORD_MIN_LENGTH} tegn")
     token_hash = _password_reset_token_hash(body.token)
     rec = await db.password_reset_tokens.find_one_and_update({
         "$or": [{"token_hash": token_hash}, {"token": body.token}],
@@ -3021,6 +3251,7 @@ async def reset_password(body: ResetPasswordRequest, request: Request):
         {"_id": ObjectId(rec["user_id"])},
         {"$set": {"password_hash": await asyncio.to_thread(hash_password, body.new_password), "tokens_valid_after": datetime.now(timezone.utc).timestamp()}, "$unset": {"must_reset_password": ""}},
     )
+    await revoke_all_refresh_tokens(str(rec["user_id"]))
     # Unlock the account: clear brute-force counters so the user can log in immediately
     await db.login_attempts.delete_many({"identifier": f"email:{rec['email']}"})
     return {"ok": True}
@@ -3028,7 +3259,7 @@ async def reset_password(body: ResetPasswordRequest, request: Request):
 
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=256)
-    new_password: str = Field(min_length=8, max_length=256)
+    new_password: str = Field(min_length=PASSWORD_MIN_LENGTH, max_length=256)
 
 
 @api.post("/auth/change-password")
@@ -3046,10 +3277,11 @@ async def change_password(body: ChangePasswordRequest, request: Request, respons
                    "tokens_valid_after": cutoff}, "$unset": {"must_reset_password": ""}})
     if updated.modified_count != 1:
         raise HTTPException(409, "Passordet ble endret samtidig. Logg inn på nytt.")
-    token = create_access_token(current["id"], user.get("email") or "")
-    set_auth_cookie(response, token)
+    await revoke_all_refresh_tokens(current["id"])
+    session = await issue_session(current["id"], user.get("email") or "")
+    set_auth_cookie(response, session["token"])
     fresh = await db.users.find_one({"_id": user["_id"]})
-    return {"token": token, "user": user_public(fresh)}
+    return {**session, "user": user_public(fresh)}
 
 
 @api.get("/auth/legal-config")
@@ -4029,6 +4261,9 @@ async def create_trip_share_link(trip_id: str, current=Depends(get_current_user)
     if not (is_passenger or is_driver):
         raise HTTPException(403, "Kun kunde eller sjåfør kan dele turen")
     token = secrets.token_urlsafe(32)
+    # Creating a new link revokes this user's previous links for the trip.
+    await db.trip_share_tokens.delete_many(
+        {"trip_id": trip_id, "created_by": current.get("id")})
     expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
     token_hash = __import__("hashlib").sha256(token.encode("utf-8")).hexdigest()
     await db.trip_share_tokens.insert_one({
@@ -4043,6 +4278,17 @@ async def create_trip_share_link(trip_id: str, current=Depends(get_current_user)
         "url": f"https://kjappapp.no/tur/{token}",
         "expires_at": expires_at.isoformat(),
     }
+
+
+@api.delete("/trips/{trip_id}/share-link")
+async def revoke_trip_share_links(trip_id: str, current=Depends(get_current_user)):
+    """P2: revocable share links. Only the creator's own links are removed."""
+    trip, is_passenger, is_driver = await _load_trip_or_403(trip_id, current)
+    if not (is_passenger or is_driver):
+        raise HTTPException(403, "Kun kunde eller sjåfør kan dele turen")
+    result = await db.trip_share_tokens.delete_many(
+        {"trip_id": trip_id, "created_by": current.get("id")})
+    return {"ok": True, "revoked": result.deleted_count}
 
 
 @api.get("/trips/share/{token}")
@@ -6148,12 +6394,12 @@ async def google_session(body: GoogleSessionRequest, request: Request, response:
         email = user.get("email") or email
     if user and user.get("totp_enabled"):
         return {"twofa_required": True, "twofa_token": create_twofa_token(uid)}
-    token = create_access_token(uid, email)
-    set_auth_cookie(response, token)
+    session = await issue_session(uid, email)
+    set_auth_cookie(response, session["token"])
     session_user = await db.users.find_one({"_id": ObjectId(uid)})
     if not session_user:
         raise HTTPException(status_code=500, detail="Kunne ikke hente bruker etter innlogging")
-    return {"token": token, "user": user_public(session_user)}
+    return {**session, "user": user_public(session_user)}
 
 
 # ============================================================
@@ -6280,11 +6526,18 @@ def require_admin(request: Request, current=Depends(get_current_user)):
         raise HTTPException(status_code=403, detail="Kun for admin")
     _enforce_admin_2fa(current)
     if current.get("role") == "admin":
+        # P2 fail-closed: a legacy admin without an explicit permissions list
+        # gets NO admin access (previously full access). Migration: a
+        # superadmin must assign permissions via Admin > Admin users before
+        # deploy, or promote the account to superadmin deliberately.
         permissions = current.get("permissions", None)
-        if permissions is not None:
-            required = next((perm for prefix, perm in ADMIN_PERMISSION_PREFIXES if request.url.path.startswith(prefix)), None)
-            if required and required not in permissions:
-                raise HTTPException(status_code=403, detail=f"Mangler admin-tilgang: {required}")
+        if not isinstance(permissions, list):
+            raise HTTPException(
+                status_code=403,
+                detail="Mangler admin-tilgang: kontoen har ingen tildelte tilganger (legacy-admin). Be en superadmin tildele tilganger.")
+        required = next((perm for prefix, perm in ADMIN_PERMISSION_PREFIXES if request.url.path.startswith(prefix)), None)
+        if required and required not in permissions:
+            raise HTTPException(status_code=403, detail=f"Mangler admin-tilgang: {required}")
     return current
 
 
@@ -7868,10 +8121,19 @@ async def admin_create_bonus_campaign(body: BonusCampaignIn, current=Depends(req
     return doc
 
 
+class BonusCampaignUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    trips_required: Optional[int] = Field(default=None, ge=1, le=50)
+    bonus_kr: Optional[int] = Field(default=None, ge=1, le=5000)
+    start_hour: Optional[int] = Field(default=None, ge=0, le=23)
+    end_hour: Optional[int] = Field(default=None, ge=1, le=24)
+    active: Optional[bool] = None
+    max_per_driver_per_day: Optional[int] = Field(default=None, ge=1, le=10)
+
+
 @api.patch("/admin/bonus-campaigns/{campaign_id}")
-async def admin_update_bonus_campaign(campaign_id: str, body: dict, current=Depends(require_admin)):
-    allowed = {k: v for k, v in body.items() if k in
-               {"name", "trips_required", "bonus_kr", "start_hour", "end_hour", "active", "max_per_driver_per_day"}}
+async def admin_update_bonus_campaign(campaign_id: str, body: BonusCampaignUpdate, current=Depends(require_admin)):
+    allowed = body.model_dump(exclude_unset=True)
     if not allowed:
         raise HTTPException(status_code=400, detail="Ingen gyldige felter")
     try:
@@ -8189,8 +8451,9 @@ async def admin_reactivate_fleet(fleet_id: str, current=Depends(require_admin)):
 
 
 class CommissionUpdateRequest(BaseModel):
-    commission_rate: float
-    reason: Optional[str] = None
+    # Fraction, not percent: 0.10 = 10%. Capped at 50% (stricter than 0-100%).
+    commission_rate: float = Field(ge=0, le=0.50)
+    reason: Optional[str] = Field(default=None, max_length=500)
 
 
 @api.post("/admin/fleets/{fleet_id}/commission")
@@ -8230,9 +8493,9 @@ async def admin_fleets_full(status: Optional[str] = None, q: Optional[str] = Non
     if status and status != "all": filt["status"] = status
     if q:
         filt["$or"] = [
-            {"name": {"$regex": q, "$options": "i"}},
-            {"org_number": {"$regex": q, "$options": "i"}},
-            {"contact_email": {"$regex": q, "$options": "i"}},
+            {"name": {"$regex": re.escape(q.strip()[:100]), "$options": "i"}},
+            {"org_number": {"$regex": re.escape(q.strip()[:100]), "$options": "i"}},
+            {"contact_email": {"$regex": re.escape(q.strip()[:100]), "$options": "i"}},
         ]
     fleets = []
     async for f in db.fleets.find(filt).sort("created_at", -1).limit(300):
@@ -8247,7 +8510,7 @@ async def admin_fleets_full(status: Optional[str] = None, q: Optional[str] = Non
 async def admin_users(q: Optional[str] = None, status: Optional[str] = None, page: int = 1, page_size: int = 50, current=Depends(require_admin)):
     filt = {}
     if q:
-        rx = {"$regex": q, "$options": "i"}
+        rx = {"$regex": re.escape(q.strip()[:100]), "$options": "i"}
         filt["$or"] = [{"fullName": rx}, {"email": rx}, {"phone": rx}]
     if status == "disabled": filt["disabled"] = True
     elif status == "active": filt["disabled"] = {"$ne": True}
@@ -8514,8 +8777,8 @@ async def accept_driver_invite(body: DriverSignupRequest, request: Request, resp
         raise HTTPException(status_code=403, detail="Invitasjonen er knyttet til en annen e-postadresse")
     if await db.users.find_one({"email": email}):
         raise HTTPException(status_code=400, detail="E-post er allerede registrert")
-    if len(body.password) < 8:
-        raise HTTPException(status_code=400, detail="Passord må ha minst 8 tegn")
+    if len(body.password) < PASSWORD_MIN_LENGTH:
+        raise HTTPException(status_code=400, detail=f"Passord må ha minst {PASSWORD_MIN_LENGTH} tegn")
     if body.accepted_terms is not True:
         raise HTTPException(status_code=400, detail="Du må godta sjåførvilkår og personvern før registrering")
     # Require all three documents
@@ -8679,10 +8942,10 @@ async def accept_driver_invite(body: DriverSignupRequest, request: Request, resp
         )
         raise
     confirmation_status = await queue_confirmation(db, "driver", uid, email, body.fullName)
-    token = create_access_token(uid, email)
-    set_auth_cookie(response, token)
+    session = await issue_session(uid, email)
+    set_auth_cookie(response, session["token"])
     return {
-        "token": token,
+        **session,
         "user": {"id": uid, "email": email, "fullName": body.fullName, "phone": body.phone, "role": "driver", "approved": False},
         "pending_approval": True,
         "confirmation_email_status": confirmation_status,
@@ -8826,12 +9089,12 @@ async def apple_signin(body: AppleSignInRequest, request: Request, response: Res
         driver_id = None
     if existing and existing.get("totp_enabled"):
         return {"twofa_required": True, "twofa_token": create_twofa_token(uid)}
-    token = create_access_token(uid, email)
-    set_auth_cookie(response, token)
+    session = await issue_session(uid, email)
+    set_auth_cookie(response, session["token"])
     session_user = await db.users.find_one({"_id": ObjectId(uid)})
     if not session_user:
         raise HTTPException(status_code=500, detail="Kunne ikke hente bruker etter innlogging")
-    return {"token": token, "user": user_public(session_user)}
+    return {**session, "user": user_public(session_user)}
 
 
 @api.get("/auth/apple/config")
@@ -11392,7 +11655,7 @@ async def admin_drivers_full(status: Optional[str] = None, q: Optional[str] = No
     elif status == "online": filt["online"] = True
     if fleet_id: filt["fleet_id"] = fleet_id
     if q:
-        rx = {"$regex": q, "$options": "i"}
+        rx = {"$regex": re.escape(q.strip()[:100]), "$options": "i"}
         filt["$and"] = [{"$or": [{"fullName": rx}, {"email": rx}, {"plate": rx}, {"car": rx}]}]
     page, page_size, skip = _page_params(page, page_size)
     total = await db.users.count_documents(filt)
@@ -11474,7 +11737,7 @@ async def admin_vehicles(q: Optional[str] = None, vehicle_type: Optional[str] = 
     filt = {"role": "driver", "car": {"$exists": True, "$ne": None}}
     if vehicle_type and vehicle_type != "all": filt["vehicle_type"] = vehicle_type
     if q:
-        rx = {"$regex": q, "$options": "i"}
+        rx = {"$regex": re.escape(q.strip()[:100]), "$options": "i"}
         filt["$or"] = [{"car": rx}, {"plate": rx}, {"fullName": rx}]
     page, page_size, skip = _page_params(page, page_size)
     total = await db.users.count_documents(filt)
@@ -11504,7 +11767,7 @@ async def admin_trips_full(status: Optional[str] = None, q: Optional[str] = None
         if date_to: cr["$lte"] = date_to + "T23:59:59.999Z"
         filt["created_at"] = cr
     if q:
-        rx = {"$regex": q, "$options": "i"}
+        rx = {"$regex": re.escape(q.strip()[:100]), "$options": "i"}
         filt["$or"] = [{"trip_id": rx}, {"pickup_address": rx}, {"dropoff_address": rx}]
     page, page_size, skip = _page_params(page, page_size)
     real_filt = _real_trip_filter(filt)
@@ -12057,7 +12320,7 @@ async def admin_documents(scope: Optional[str] = None, q: Optional[str] = None, 
     filt = {"is_deleted": {"$ne": True}}
     if scope and scope != "all": filt["scope"] = scope
     if q:
-        rx = {"$regex": q, "$options": "i"}
+        rx = {"$regex": re.escape(q.strip()[:100]), "$options": "i"}
         filt["$or"] = [{"original_filename": rx}, {"scope": rx}]
     page, page_size, skip = _page_params(page, page_size)
     total = await db.uploaded_files.count_documents(filt)
@@ -12927,7 +13190,7 @@ async def admin_search(q: str, current=Depends(require_admin)):
     q = (q or "").strip()
     if len(q) < 2:
         return {"query": q, "trips": [], "drivers": [], "customers": [], "fleets": []}
-    rx = {"$regex": q, "$options": "i"}
+    rx = {"$regex": re.escape(q.strip()[:100]), "$options": "i"}
     trips = []
     async for t in db.trips.find(_real_trip_filter({"$or": [{"trip_id": rx}, {"pickup_address": rx}, {"dropoff_address": rx}]})).sort("created_at", -1).limit(10):
         trips.append({
@@ -13053,7 +13316,7 @@ handle_native_payment_webhook = install_mobile_commerce(
     api, db, stripe=stripe, get_current_user=get_current_user, require_customer=require_customer,
     require_fleet_owner=require_fleet_owner, rate_limit=_enforce_rate_limit,
     verify_google=_verify_google_id_token, apple_keys=_get_apple_keys, hash_password=hash_password,
-    create_access_token=create_access_token, create_twofa_token=create_twofa_token,
+    create_access_token=create_access_token, issue_session=issue_session, create_twofa_token=create_twofa_token,
     set_auth_cookie=set_auth_cookie, user_public=user_public, apply_driver_risk=_apply_driver_identity_risk,
     require_active_fleet=_require_active_fleet, real_trip_filter=_real_trip_filter,
     mark_paid=_mark_trip_paid_and_complete, send_receipts=send_trip_receipts,
@@ -13071,7 +13334,7 @@ install_travel_context(api, require_customer, _enforce_rate_limit)
 install_document_identity(api, db, _require_driver_identity_user, _enforce_rate_limit, APP_ENV)
 install_business_payment(api, db, stripe, require_customer, _enforce_rate_limit)
 install_customer_otp(api, db, rate_limit=_enforce_rate_limit, secret=JWT_SECRET,
-    create_access_token=create_access_token, create_twofa_token=create_twofa_token,
+    create_access_token=create_access_token, issue_session=issue_session, create_twofa_token=create_twofa_token,
     set_auth_cookie=set_auth_cookie, user_public=user_public, hash_password=hash_password,
     current_legal_version=CURRENT_LEGAL_VERSION,
     on_customer_created=lambda user: queue_customer_welcome(db, user))
@@ -13094,4 +13357,5 @@ if os.path.isdir(_ADMIN_DIST):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("server:app", host="0.0.0.0", port=8001, reload=True)
+    uvicorn.run("server:app", host="0.0.0.0", port=8001,
+                reload=APP_ENV in ("development", "dev", "local"))

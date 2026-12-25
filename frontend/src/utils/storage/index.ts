@@ -7,7 +7,7 @@ import * as SecureStore from 'expo-secure-store';
 // read the token while the device is locked, but the entry must never migrate
 // to another device via backup. (Expo v57 docs mark this constant deprecated
 // in favour of AFTER_FIRST_UNLOCK, which would drop the device binding.)
-const SECURE_KEYS = new Set(['kjapp_token', 'kjapp_driver_token', 'kjapp_driver_installation_id_v1']);
+const SECURE_KEYS = new Set(['kjapp_token', 'kjapp_refresh_token', 'kjapp_driver_token', 'kjapp_driver_installation_id_v1']);
 const isSession = (key: string) => SECURE_KEYS.has(key);
 const options = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 export const storage = {
