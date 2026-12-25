@@ -18,9 +18,11 @@ def timestamp(value, fallback):
         return fallback
 
 
-def search_fields(trip, now):
+def search_fields(trip, now, started=None):
     interval = SEARCH_INTERVAL_SECONDS
-    started = timestamp(trip.get("authorized_at") or trip.get("created_at"), now)
+    # ``started`` lets an operator release restart the bounded search window
+    # from now instead of the original authorization/creation time.
+    started = started or timestamp(trip.get("authorized_at") or trip.get("created_at"), now)
     return {"search_started_at": started.isoformat(), "search_attempt": 1,
             "search_max_attempts": SEARCH_ATTEMPTS, "search_interval_seconds": interval,
             "search_next_attempt_at": (started + timedelta(seconds=interval)).isoformat(),

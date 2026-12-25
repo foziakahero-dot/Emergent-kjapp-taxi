@@ -32,7 +32,8 @@ from payment_method_selection import selected_payment_method
 from email_delivery import email_configured, send_transactional_email
 import internal_ride_testing as ride_testing
 from ride_reservations import RideReservations
-from ride_search import RideSearch
+from ride_search import RideSearch, search_fields as ride_search_fields
+from service_areas import normalize_polygon, point_in_polygon
 from driver_media import install_driver_media, media_versions
 from driver_document_identity import (
     PROOF, confirm_live_proof, identity_config, install_document_identity, proof_summary, reviewable_session,
@@ -48,11 +49,13 @@ from qa_panels import QA_ADMIN_APPLICATIONS_URL, QA_FLEET_URL, install_qa_panels
 from student_verification import install_student_verification, export_student_verification, erase_student_verification
 from customer_profile import install_customer_profile, export_customer_photo, delete_customer_photo
 from customer_otp import install_customer_otp
+from twilio_verify import install_phone_otp
 from admin_control_center import install_admin_control_center, stripe_destination_for_trip
+from admin_payouts_users import install_admin_payouts_users
 from integration_settings import IntegrationSettings, install_integration_settings
 from marketing_waitlist import install_marketing_waitlist, ensure_marketing_waitlist_indexes
 from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Literal
+from typing import Any, Optional, List, Literal
 from contextlib import asynccontextmanager
 from zoneinfo import ZoneInfo
 from qa_safety import is_safe_qa_web_origin, reject_live_qa_stripe_event, validate_qa_configuration
@@ -622,7 +625,7 @@ def _enforce_admin_2fa(current: dict) -> dict:
 
 
 USER_RESPONSE_FIELDS = frozenset({
-    "id", "email", "fullName", "full_name", "phone", "role", "driver_id", "fleet_id", "vehicle_id",
+    "id", "email", "fullName", "full_name", "phone", "phone_e164", "phone_verified", "phone_verified_at", "role", "driver_id", "fleet_id", "vehicle_id",
     "picture", "photo", "avatar", "car", "plate", "vehicle_type", "rating", "trip_count",
     "approved", "online", "disabled", "created_at", "updated_at", "last_lat", "last_lng",
     "last_location_at", "totp_enabled", "google_linked", "apple_linked", "must_reset_password", "permissions",
@@ -1160,14 +1163,51 @@ def _require_launch_pickup(lat: float, lng: float) -> None:
         )
 
 
+async def _service_areas_enforced(features: Optional[dict] = None) -> bool:
+    """Polygon service-area gate. Default OFF; toggled by superadmin via
+    PATCH /admin/settings {"features": {"service_areas_enforced": true}}."""
+    if features is None:
+        settings = await db.platform_settings.find_one({"_id": "singleton"}, {"features": 1}) or {}
+        features = settings.get("features") or {}
+    return features.get("service_areas_enforced") is True
+
+
+async def _require_pickup_in_service_area(lat: float, lng: float, features: Optional[dict] = None) -> None:
+    """Reject pickups outside every active polygon service area.
+
+    No-op when the feature flag is off OR when no active area exists, so the
+    existing estimate/booking flow is unchanged until an operator both
+    defines an area and turns enforcement on.
+    """
+    if not await _service_areas_enforced(features):
+        return
+    areas = []
+    async for area in db.service_areas.find({"active": True}, {"polygon": 1}):
+        areas.append(area)
+    if not areas:
+        return
+    if any(point_in_polygon(lng, lat, area.get("polygon")) for area in areas):
+        return
+    raise HTTPException(
+        status_code=422,
+        detail="Hentestedet er utenfor SNAR sitt serviceområde. Velg et hentested innenfor området.",
+    )
+
+
 @api.get("/service-area")
 async def service_area():
+    enforced = await _service_areas_enforced()
+    active_areas = await db.service_areas.count_documents({"active": True}) if enforced else 0
     return {
         "launch_city": "Oslo",
         "enforced": OSLO_BETA_ENFORCE,
         "center": {"lat": OSLO_BETA_CENTER_LAT, "lng": OSLO_BETA_CENTER_LNG},
         "radius_km": OSLO_BETA_RADIUS_KM,
         "pickup_only": True,
+        # Polygon areas (admin-managed); additive fields, radius fields above
+        # remain the legacy Oslo-beta gate.
+        "polygon_enforced": enforced,
+        "active_polygon_areas": active_areas,
     }
 
 
@@ -1629,6 +1669,7 @@ async def lifespan(app: FastAPI):
     await db.login_attempts.create_index("at", expireAfterSeconds=3600)
     await db.rate_limit_buckets.create_index("expires_at", expireAfterSeconds=0)
     await db.customer_otp_challenges.create_index("expires_at", expireAfterSeconds=0)
+    await db.phone_otp_challenges.create_index("expires_at", expireAfterSeconds=0)
     await db.client_errors.create_index([("created_at", -1)])
     await db.client_errors.create_index("expires_at", expireAfterSeconds=0)
     await db.driver_identity_verifications.create_index([("driver_user_id", 1), ("created_at", -1)])
@@ -1648,6 +1689,12 @@ async def lifespan(app: FastAPI):
     await db.uploaded_files.create_index("invite_token_hash", sparse=True)
     await db.uploaded_files.create_index("application_token_hash", sparse=True)
     await db.password_reset_tokens.create_index("token")
+    await db.password_reset_tokens.create_index("token_hash", sparse=True)
+    # Payout runs: deterministic run/payout _ids are the atomic claim;
+    # these indexes support run lookups and trip-claim checks.
+    await db.fleet_payouts.create_index("run_id", sparse=True)
+    await db.driver_payouts.create_index("run_id", sparse=True)
+    await db.trips.create_index("payout_run_id", sparse=True)
     await db.password_reset_tokens.create_index("expires_at", expireAfterSeconds=0)
     await db.revoked_tokens.create_index("jti", unique=True)
     await db.revoked_tokens.create_index("expires_at", expireAfterSeconds=0)
@@ -1655,6 +1702,7 @@ async def lifespan(app: FastAPI):
     await db.trip_share_tokens.create_index("token_hash", unique=True)
     await db.trip_share_tokens.create_index("expires_at", expireAfterSeconds=0)
     await db.safety_events.create_index([("trip_id", 1), ("created_at", -1)])
+    await db.service_areas.create_index([("active", 1), ("name", 1)])
 
     # generate VAPID keys once
     if PUSH_AVAILABLE and not await db.vapid.find_one({"_id": "keys"}):
@@ -2466,6 +2514,7 @@ async def search_places(q: str, request: Request, limit: int = 8):
 @api.post("/trips/estimate")
 async def trip_estimate(body: EstimateRequest):
     _require_launch_pickup(body.pickup_lat, body.pickup_lng)
+    await _require_pickup_in_service_area(body.pickup_lat, body.pickup_lng)
     points = [(body.pickup_lat, body.pickup_lng)] + [(s.lat, s.lng) for s in body.stops] + [(body.dropoff_lat, body.dropoff_lng)]
     route = await osrm_route_points(points)
     if route:
@@ -3072,6 +3121,7 @@ async def request_trip(body: TripRequest, current=Depends(require_customer)):
     if test_customer and not ride_testing.enabled():
         raise HTTPException(status_code=503, detail="Intern turtest er deaktivert eller Stripe er ikke i testmodus")
     _require_launch_pickup(body.pickup_lat, body.pickup_lng)
+    await _require_pickup_in_service_area(body.pickup_lat, body.pickup_lng, features)
     # Server-side duplicate guard: one passenger cannot create overlapping active rides.
     existing_active = await db.trips.find_one(
         _real_trip_filter({
@@ -6210,6 +6260,7 @@ ADMIN_PERMISSION_PREFIXES = (
     ("/api/admin/transactions", "finance"),
     ("/api/admin/refunds", "finance"),
     ("/api/admin/control/payouts", "finance"),
+    ("/api/admin/payouts", "finance"),
     ("/api/admin/control/stripe-fleets", "finance"),
     ("/api/admin/support", "support"),
     ("/api/admin/control/communication-fleets", "communications"),
@@ -6218,6 +6269,8 @@ ADMIN_PERMISSION_PREFIXES = (
     ("/api/admin/audit-log", "system"),
     ("/api/admin/control/integrations", "system"),
     ("/api/admin/control/admin-users", "system"),
+    ("/api/admin/admin-users", "system"),
+    ("/api/admin/users/invite", "system"),
     ("/api/admin/", "operations"),
 )
 
@@ -8223,6 +8276,11 @@ async def admin_set_user_status(user_id: str, body: AdminUserStatusRequest, curr
         raise HTTPException(400, "Du kan ikke deaktivere din egen konto")
     if target.get("role") in ("admin", "superadmin") and current.get("role") != "superadmin":
         raise HTTPException(403, "Kun superadmin kan endre administratorstatus")
+    if body.disabled and target.get("role") == "superadmin" and not target.get("disabled"):
+        active_superadmins = await db.users.count_documents(
+            {"role": "superadmin", "disabled": {"$ne": True}})
+        if active_superadmins <= 1:
+            raise HTTPException(409, "Kan ikke deaktivere siste aktive superadmin")
 
     previous = bool(target.get("disabled", False))
     now_iso = datetime.now(timezone.utc).isoformat()
@@ -11608,18 +11666,45 @@ class TripInterventionRequest(BaseModel):
     price: Optional[int] = Field(default=None, ge=0, le=100000)
 
 
+async def _push_best_effort(user_id, title, body, url, tag):
+    """Push after a committed operator action must never turn it into a 500."""
+    if not user_id:
+        return
+    try:
+        await send_push_to_user(user_id, title, body, url, tag)
+    except Exception as exc:  # delivery is best-effort; state already committed
+        print(f"[PUSH/operator] failed for tag={tag}: {type(exc).__name__}")
+
+
 @api.post("/admin/trips/{trip_id}/intervene")
 async def admin_trip_intervene(trip_id: str, body: TripInterventionRequest, current=Depends(require_admin)):
+    """Manual operator intervention on a stuck trip (audited, reason required).
+
+    - ``cancel_active``: payment_authorizing/searching/booking/driver_on_way/
+      at_pickup for any admin. Cancelling an ``in_trip`` ride is superadmin
+      only (passenger is in the car; settlement becomes manual).
+    - ``release_driver``: driver_on_way/at_pickup only; trip returns to
+      searching with a fresh bounded search window.
+    - ``adjust_price``: pre-existing price correction (unchanged rules).
+    All transitions are guarded atomically on the observed status (and
+    driver), so a concurrent transition yields 409 instead of a lost update.
+    """
     trip = await db.trips.find_one(_real_trip_filter({"trip_id": trip_id}))
     if not trip:
         raise HTTPException(404, "Fant ikke turen")
     reason = body.reason.strip()
-    now_iso = datetime.now(timezone.utc).isoformat()
-    active_statuses = ("searching", "booking", "driver_on_way", "at_pickup", "in_trip")
+    if len(reason) < 3:
+        raise HTTPException(422, "Begrunnelse er påkrevd (minst 3 tegn)")
+    now = datetime.now(timezone.utc)
+    now_iso = now.isoformat()
+    cancellable_statuses = ("payment_authorizing", "searching", "booking",
+                            "driver_on_way", "at_pickup", "in_trip")
 
     if body.action == "cancel_active":
-        if trip.get("status") not in active_statuses:
+        if trip.get("status") not in cancellable_statuses:
             raise HTTPException(409, "Kun aktive turer kan avbrytes av operatør")
+        if trip.get("status") == "in_trip" and current.get("role") != "superadmin":
+            raise HTTPException(403, "Kun superadmin kan avbryte en tur som er i gang (in_trip)")
         before = {"status": trip.get("status"), "price": trip.get("price"), "driver_id": trip.get("driver_id")}
         updates = {
             "status": "cancelled",
@@ -11627,17 +11712,33 @@ async def admin_trip_intervene(trip_id: str, body: TripInterventionRequest, curr
             "cancelled_by": "admin",
             "cancel_reason": reason,
             "updated_at": now_iso,
+            "offer_driver_id": None,
+            "offer_expires_at": None,
+            "search_state": "cancelled",
         }
         if trip.get("status") == "in_trip":
             updates["requires_manual_settlement"] = True
         result = await db.trips.update_one(
-            _real_trip_filter({"trip_id": trip_id, "status": trip.get("status")}),
+            _real_trip_filter({"trip_id": trip_id, "status": trip.get("status"),
+                               "driver_id": trip.get("driver_id")}),
             {"$set": updates, "$push": {"operator_interventions": {
                 "action": body.action, "reason": reason, "at": now_iso, "by": current.get("email") or current["id"],
             }}},
         )
         if result.modified_count != 1:
             raise HTTPException(409, "Turen endret status før operatøravbruddet kunne utføres")
+        if trip.get("status") != "in_trip":
+            # Release (never capture) the card hold, like customer cancel.
+            # in_trip keeps manual settlement instead: part of the ride may
+            # still be chargeable, so the hold is not auto-released.
+            try:
+                await ride_reservations.release(trip)
+            except Exception:
+                updates["requires_manual_settlement"] = True
+                await db.trips.update_one(
+                    {"trip_id": trip_id, "status": "cancelled"},
+                    {"$set": {"requires_manual_settlement": True}},
+                )
         if trip.get("driver_id"):
             try:
                 await db.users.update_one(
@@ -11648,12 +11749,10 @@ async def admin_trip_intervene(trip_id: str, body: TripInterventionRequest, curr
                 pass
         await _audit(current, "trip.operator_cancel", "trip", trip_id, before,
                      {"status": "cancelled", "requires_manual_settlement": updates.get("requires_manual_settlement", False)}, reason)
-        if trip.get("user_id"):
-            await send_push_to_user(trip["user_id"], "Turen er avbrutt av SNAR",
-                                    "SNAR følger opp turen. Kontakt support hvis du trenger hjelp.", "/app", "trip_operator_cancelled")
-        if trip.get("driver_id"):
-            await send_push_to_user(trip["driver_id"], "Turen er avbrutt av SNAR",
-                                    "Stans turen trygt. SNAR følger opp saken i operatørpanelet.", "/driver", "trip_operator_cancelled")
+        await _push_best_effort(trip.get("user_id"), "Turen er avbrutt av SNAR",
+                                "SNAR følger opp turen. Kontakt support hvis du trenger hjelp.", "/app", "trip_operator_cancelled")
+        await _push_best_effort(trip.get("driver_id"), "Turen er avbrutt av SNAR",
+                                "Stans turen trygt. SNAR følger opp saken i operatørpanelet.", "/driver", "trip_operator_cancelled")
         return {"ok": True, "action": body.action, "status": "cancelled",
                 "requires_manual_settlement": updates.get("requires_manual_settlement", False)}
 
@@ -11671,7 +11770,11 @@ async def admin_trip_intervene(trip_id: str, body: TripInterventionRequest, curr
         result = await db.trips.update_one(
             _real_trip_filter({"trip_id": trip_id, "driver_id": old_driver_id, "status": trip.get("status")}),
             {
-                "$set": {"status": "searching", "updated_at": now_iso, "operator_reassigned_at": now_iso},
+                # Fresh bounded search window: without this the original
+                # deadline has usually passed and dispatch/accept would
+                # reject the released trip as expired.
+                "$set": {"status": "searching", "updated_at": now_iso, "operator_reassigned_at": now_iso,
+                         **ride_search_fields(trip, now, started=now)},
                 "$unset": unset,
                 "$addToSet": {"offer_history": old_driver_id},
                 "$push": {"operator_interventions": {
@@ -11690,15 +11793,15 @@ async def admin_trip_intervene(trip_id: str, body: TripInterventionRequest, curr
             pass
         await _audit(current, "trip.release_driver", "trip", trip_id, before,
                      {"status": "searching", "driver_id": None}, reason)
-        await send_push_to_user(old_driver_id, "Turen er frigitt av SNAR",
+        await _push_best_effort(old_driver_id, "Turen er frigitt av SNAR",
                                 "Du er tatt av denne turen. Kontakt support hvis du trenger hjelp.", "/driver", "trip_released")
-        if trip.get("user_id"):
-            await send_push_to_user(trip["user_id"], "Vi finner en ny sjåfør",
-                                    "SNAR har frigitt den forrige sjåføren og søker på nytt.", f"/booking/{trip_id}", "trip_reassigning")
+        await _push_best_effort(trip.get("user_id"), "Vi finner en ny sjåfør",
+                                "SNAR har frigitt den forrige sjåføren og søker på nytt.", f"/booking/{trip_id}", "trip_reassigning")
         refreshed = await db.trips.find_one(_real_trip_filter({"trip_id": trip_id}))
         if refreshed:
             await offer_trip_to_next_driver(refreshed)
-        return {"ok": True, "action": body.action, "status": "searching"}
+        return {"ok": True, "action": body.action, "status": "searching",
+                "search_deadline_at": ride_search_fields(trip, now, started=now)["search_deadline_at"]}
 
     if body.action == "adjust_price":
         if body.price is None:
@@ -11761,6 +11864,109 @@ async def admin_trip_intervene(trip_id: str, body: TripInterventionRequest, curr
         return {"ok": True, "action": body.action, "price": new_price, "previous_price": previous_price}
 
     raise HTTPException(400, "Ukjent operatørhandling")
+
+
+# ---- Polygon service areas (admin-managed; enforcement is opt-in) ----
+class ServiceAreaCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    # [[lng, lat], ...] ring or GeoJSON Polygon/Feature; validated by
+    # service_areas.normalize_polygon (422 on invalid geometry).
+    polygon: Any
+    active: bool = True
+
+
+class ServiceAreaPatch(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    polygon: Optional[Any] = None
+    active: Optional[bool] = None
+
+
+def _service_area_public(doc: dict) -> dict:
+    out = {k: v for k, v in doc.items() if k != "_id"}
+    out["id"] = str(doc["_id"])
+    return out
+
+
+def _validated_polygon(raw) -> list:
+    try:
+        return normalize_polygon(raw)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@api.get("/admin/service-areas")
+async def admin_list_service_areas(current=Depends(require_admin)):
+    areas = []
+    async for doc in db.service_areas.find().sort("name", 1):
+        areas.append(_service_area_public(doc))
+    return {"items": areas, "service_areas": areas, "total": len(areas),
+            "enforced": await _service_areas_enforced()}
+
+
+@api.post("/admin/service-areas")
+async def admin_create_service_area(body: ServiceAreaCreate, current=Depends(require_admin)):
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(422, "Navn er påkrevd")
+    now_iso = datetime.now(timezone.utc).isoformat()
+    doc = {
+        "name": name,
+        "polygon": _validated_polygon(body.polygon),
+        "active": bool(body.active),
+        "created_by": current["id"], "created_at": now_iso,
+        "updated_by": current["id"], "updated_at": now_iso,
+    }
+    res = await db.service_areas.insert_one(doc)
+    doc["_id"] = res.inserted_id
+    await _audit(current, "service_area.create", "service_area", str(res.inserted_id),
+                 None, {"name": name, "active": doc["active"], "points": len(doc["polygon"])})
+    return _service_area_public(doc)
+
+
+async def _get_service_area_or_404(area_id: str) -> dict:
+    try:
+        doc = await db.service_areas.find_one({"_id": ObjectId(area_id)})
+    except (InvalidId, TypeError):
+        doc = None
+    if not doc:
+        raise HTTPException(404, "Fant ikke serviceområdet")
+    return doc
+
+
+@api.patch("/admin/service-areas/{area_id}")
+async def admin_update_service_area(area_id: str, body: ServiceAreaPatch, current=Depends(require_admin)):
+    existing = await _get_service_area_or_404(area_id)
+    updates = {}
+    if body.name is not None:
+        updates["name"] = body.name.strip()
+        if not updates["name"]:
+            raise HTTPException(422, "Navn er påkrevd")
+    if body.polygon is not None:
+        updates["polygon"] = _validated_polygon(body.polygon)
+    if body.active is not None:
+        updates["active"] = bool(body.active)
+    if not updates:
+        raise HTTPException(400, "Ingen gyldige felter å oppdatere")
+    updates["updated_by"] = current["id"]
+    updates["updated_at"] = datetime.now(timezone.utc).isoformat()
+    await db.service_areas.update_one({"_id": existing["_id"]}, {"$set": updates})
+    await _audit(current, "service_area.update", "service_area", area_id,
+                 {"name": existing.get("name"), "active": existing.get("active"),
+                  "points": len(existing.get("polygon") or [])},
+                 {"name": updates.get("name", existing.get("name")),
+                  "active": updates.get("active", existing.get("active")),
+                  "points": len(updates.get("polygon") or existing.get("polygon") or [])})
+    return _service_area_public({**existing, **updates})
+
+
+@api.delete("/admin/service-areas/{area_id}")
+async def admin_delete_service_area(area_id: str, current=Depends(require_admin)):
+    existing = await _get_service_area_or_404(area_id)
+    await db.service_areas.delete_one({"_id": existing["_id"]})
+    await _audit(current, "service_area.delete", "service_area", area_id,
+                 {"name": existing.get("name"), "active": existing.get("active"),
+                  "points": len(existing.get("polygon") or [])}, None)
+    return {"ok": True}
 
 
 @api.get("/admin/finance")
@@ -12382,7 +12588,7 @@ DEFAULT_PLATFORM_SETTINGS = {
         "trygg":    {"label": "Komfort",  "multiplier": 1.25, "enabled": True},
         "premium":  {"label": "Premium",  "multiplier": 1.6, "enabled": True},
     },
-    "features": {"surge": True, "ai_chat": True, "demo_trips": False, "vipps": False, "booking_enabled": True},
+    "features": {"surge": True, "ai_chat": True, "demo_trips": False, "vipps": False, "booking_enabled": True, "service_areas_enforced": False},
     "compliance": {
         "legal_review_completed": False,
         "transport_requirements_verified": False,
@@ -12815,6 +13021,20 @@ install_admin_control_center(
     audit=_audit,
 )
 
+# Payout runs (register-only, no money movement) + admin-user invite/role
+# management. Reuses db/auth/audit/e-mail and the password-reset mechanism.
+install_admin_payouts_users(
+    api,
+    db,
+    require_admin=require_admin,
+    require_superadmin=require_superadmin,
+    audit=_audit,
+    send_email=send_email,
+    hash_password=hash_password,
+    real_trip_filter=_real_trip_filter,
+    commission_for_trip=_commission_for_trip,
+)
+
 async def _reservation_destination(trip):
     return await stripe_destination_for_trip(db, stripe, trip)
 
@@ -12855,6 +13075,9 @@ install_customer_otp(api, db, rate_limit=_enforce_rate_limit, secret=JWT_SECRET,
     set_auth_cookie=set_auth_cookie, user_public=user_public, hash_password=hash_password,
     current_legal_version=CURRENT_LEGAL_VERSION,
     on_customer_created=lambda user: queue_customer_welcome(db, user))
+
+# Authenticated phone verification (#189); distinct from customer login OTP above.
+install_phone_otp(api, db, get_current_user=get_current_user, rate_limit=_enforce_rate_limit)
 
 app.include_router(api)
 install_qa_panels(app, os.path.dirname(os.path.dirname(__file__)), environment=APP_ENV)

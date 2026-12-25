@@ -774,6 +774,11 @@ def install_admin_control_center(
             raise HTTPException(404, "Fant ikke administrator")
         if target.get("role") == "superadmin" and body.permissions is not None:
             raise HTTPException(400, "Superadmin har alltid full tilgang")
+        if body.disabled is True and target.get("role") == "superadmin" and not target.get("disabled"):
+            active_superadmins = await db.users.count_documents(
+                {"role": "superadmin", "disabled": {"$ne": True}})
+            if active_superadmins <= 1:
+                raise HTTPException(409, "Kan ikke deaktivere siste aktive superadmin")
         sets = {}
         if body.full_name is not None:
             sets["fullName"] = body.full_name.strip()

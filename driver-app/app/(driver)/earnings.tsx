@@ -26,6 +26,7 @@ export default function DriverEarnings() {
   const summary = useQuery({ queryKey: ['driver-summary', user?.id], queryFn: driverApi.summary, enabled: !!user?.id, refetchInterval: focused ? 5000 : false });
   const bonuses = useQuery({ queryKey: ['driver-bonuses', user?.id], queryFn: driverApi.bonuses, enabled: !!user?.id && focused, refetchInterval: focused ? 30000 : false });
   const weekly = useQuery({ queryKey: ['driver-weekly', user?.id], queryFn: driverApi.weekly, enabled: !!user?.id, refetchInterval: focused ? 5000 : false });
+  const payouts = useQuery({ queryKey: ['driver-payouts', user?.id], queryFn: driverApi.payouts, enabled: !!user?.id });
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => { if (state === 'active' && focused) void Promise.allSettled([summary.refetch(), weekly.refetch()]); });
     return () => subscription.remove();
@@ -39,6 +40,7 @@ export default function DriverEarnings() {
     {summary.isPending ? <Loader label="Henter bekreftede inntekter…" /> : summary.isError ? <V10State icon="wifiOff" warning title="Kunne ikke hente inntektsdata" body="Sjekk forbindelsen og prøv igjen." action="Prøv igjen" onAction={() => void summary.refetch()} /> : <>
       <Text style={[v10.overline, { marginTop: 8 }]}>I dag · {new Date().toLocaleDateString('nb-NO', { weekday: 'long' })}</Text>
       <Text testID="earnings-net" style={{ color: colors.text, fontFamily: font.semibold, fontSize: 48, lineHeight: 62, letterSpacing: -1.68, marginTop: 4, fontVariant: ['tabular-nums'] }}>{kr(income)}</Text>
+      {!!payouts.data?.load_error && <Text testID="earnings-load-error" style={[v10.secondary, { marginTop: 4 }]}>Utbetalingsdata kunne ikke hentes: {payouts.data.load_error}</Text>}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><V10Badge tone="positive">Bekreftet</V10Badge><Text style={v10.secondary}>Betalte turer{number(data?.bonus) ? ' og opptjent bonus' : ''}</Text></View>
       <View style={{ flexDirection: 'row', gap: 12, marginTop: 24 }}>
         <Kpi label="Online" value={minutes !== null ? `${Math.floor(minutes / 60)} t ${minutes % 60}` : '—'} unit="min" />
