@@ -141,7 +141,7 @@ function Shell() {
               .filter((it: any) => {
                 if (it.superadminOnly && user?.role !== 'superadmin') return false;
                 if (!it.perm || user?.role === 'superadmin') return true;
-                return user.permissions.includes(it.perm);
+                return Array.isArray(user?.permissions) && user.permissions.includes(it.perm);
               })
               .map((it: any) => (
               <NavLink onClick={() => setMobileOpen(false)} key={it.to} to={it.to} end={it.end}
