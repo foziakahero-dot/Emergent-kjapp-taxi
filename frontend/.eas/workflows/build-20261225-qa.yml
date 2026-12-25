@@ -1,0 +1,20 @@
+name: SNAR Customer QA builds 2026-12-25
+
+on:
+  push:
+    branches:
+      - eas-build/20261225-qa-b2cc7e7
+
+jobs:
+  build_android_qa_apk:
+    name: Build SNAR Customer QA APK
+    type: build
+    params:
+      platform: android
+      profile: qa
+  build_ios_qa:
+    name: Build SNAR Customer QA iOS
+    type: build
+    params:
+      platform: ios
+      profile: testflight-qa
