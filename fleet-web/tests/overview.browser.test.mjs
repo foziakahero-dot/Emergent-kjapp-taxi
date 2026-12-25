@@ -33,7 +33,7 @@ test('fleet dashboard with local API responses', async t => {
       assert.equal(route.request().method(), 'GET');
       const day = { gross: 215, trips: 1, net: 0 };
       const bodies = {
-        '/auth/me': { id: 'fixture-owner', role: 'fleet_owner', approved: true, fleet_id: 'local' },
+        '/auth/me': { id: 'fixture-owner', role: 'fleet_owner', approved: true, fleet_id: 'local', totp_enabled: true, must_reset_password: false },
         '/fleet/me': { id: 'local', name: 'Testflåte · lokale testdata' },
         '/fleet/overview': { today: day, week: day, drivers_total: 0, drivers_online: 0 },
         '/fleet/trips': { trips: [{ trip_id: 'test-trip', driver_name: 'Testtur Nord', status: 'completed', payment_status: 'paid', price: 215, created_at: now.toISOString() }] },
