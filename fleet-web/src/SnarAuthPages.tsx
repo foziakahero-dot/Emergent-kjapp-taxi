@@ -35,7 +35,8 @@ export function SnarLoginPage() {
       }
       nav('/');
     } catch (error: any) {
-      setErr(error?.message || apiError(error));
+      if (twofaToken && error?.response?.status === 401) { setTwofaToken(''); setCode(''); }
+      setErr(apiError(error));
     } finally {
       setBusy(false);
     }
@@ -59,9 +60,10 @@ export function SnarLoginPage() {
         {sessionNotice && <div role="alert" className="error-box">{sessionNotice}</div>}
         {twofaToken ? (
           <>
-            <p>Skriv inn engangskoden fra autentiseringsappen din.</p>
-            <label className="sr-only" htmlFor="fleet-2fa">Engangskode</label>
-            <input id="fleet-2fa" inputMode="numeric" autoComplete="one-time-code" placeholder="Engangskode" value={code} onChange={(e) => setCode(e.target.value)} required />
+            <p>Skriv inn engangskoden fra autentiseringsappen din, eller en reservekode (xxxx-xxxx).</p>
+            <label className="sr-only" htmlFor="fleet-2fa">Engangskode eller reservekode</label>
+            <input id="fleet-2fa" autoComplete="one-time-code" placeholder="Engangskode eller reservekode" value={code} onChange={(e) => setCode(e.target.value)} required />
+            <button type="button" className="text-link" onClick={() => { setTwofaToken(''); setCode(''); setErr(''); }}>Tilbake til innlogging</button>
           </>
         ) : (
           <>
@@ -132,7 +134,7 @@ export function SnarResetPasswordPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setErr('');
-    if (pw.length < 6) return setErr('Passord må ha minst 6 tegn');
+    if (pw.length < 12) return setErr('Passord må ha minst 12 tegn');
     if (pw !== pw2) return setErr('Passordene er ikke like');
     setBusy(true);
     try {

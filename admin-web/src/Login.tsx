@@ -52,8 +52,8 @@ export default function Login() {
           </form>
         ) : (
           <form className="login-form" onSubmit={submit2fa}>
-            <label className="login-field"><span>6-sifret kode</span><input className="code-input" inputMode="numeric" autoComplete="one-time-code" autoFocus required pattern="[0-9]{6}" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} placeholder="000000"/></label>
-            <Btn variant="primary full" type="submit" disabled={loading || !/^[0-9]{6}$/.test(code)}>{loading ? 'Verifiserer…' : 'Logg inn'}</Btn>
+            <label className="login-field"><span>Engangskode eller reservekode</span><input className="code-input" autoComplete="one-time-code" autoFocus required maxLength={9} value={code} onChange={e => setCode(e.target.value.replace(/[^A-Za-z0-9-]/g, ''))} placeholder="000000 eller xxxx-xxxx"/></label>
+            <Btn variant="primary full" type="submit" disabled={loading || !/^([0-9]{6}|[A-Za-z0-9]{4}-[A-Za-z0-9]{4})$/.test(code)}>{loading ? 'Verifiserer…' : 'Logg inn'}</Btn>
             <button className="login-forgot" type="button" onClick={() => { setTwofaToken(''); setCode(''); setErr(''); }}>← Tilbake til innlogging</button>
           </form>
         )}

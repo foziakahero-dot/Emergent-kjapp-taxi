@@ -62,6 +62,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const finishLogin = (res: any) => {
     const next = assertFleetOwner(res?.user);
+    if (!res?.token) throw new Error('Innlogging feilet: mangler token i svaret fra serveren.');
     sessionStorage.setItem(TOKEN_KEY, res.token);
     setSessionNotice('');
     setUser(next);
@@ -77,7 +78,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const verify2fa = async (twofa_token: string, code: string) =>
     finishLogin(await api.verify2fa(twofa_token, code));
 
-  const logout = () => {
+  const logout = async () => {
+    try { await api.logout(); } catch { /* best effort: revoke server-side when possible */ }
     setSessionNotice('');
     sessionStorage.removeItem(TOKEN_KEY);
     setUser(null);

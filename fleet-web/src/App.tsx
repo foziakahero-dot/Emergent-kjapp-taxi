@@ -121,6 +121,7 @@ function SecurityGate() {
   const [next, setNext] = useState('');
   const [setup, setSetup] = useState<any>(null);
   const [code, setCode] = useState('');
+  const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -142,7 +143,7 @@ function SecurityGate() {
 
   const enable = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setErr('');
-    try { await api.twofaEnable(code.trim()); window.location.reload(); }
+    try { const res = await api.twofaEnable(code.trim()); if (Array.isArray(res?.backup_codes) && res.backup_codes.length) { setBackupCodes(res.backup_codes); setBusy(false); } else window.location.reload(); }
     catch (error) { setErr(apiError(error)); setBusy(false); }
   };
 
@@ -164,7 +165,13 @@ function SecurityGate() {
           <>
             <h1>Aktiver tofaktor</h1>
             <p>Tofaktor er obligatorisk for løyvehavere. Skann QR-koden med en autentiseringsapp og bekreft med engangskoden.</p>
-            {setup ? (
+            {backupCodes.length ? (
+              <div>
+                <p><strong>Lagre reservekodene dine nå.</strong> De vises kun én gang og er eneste vei inn hvis du mister autentiseringsappen.</p>
+                <ul>{backupCodes.map((c) => <li key={c}><code>{c}</code></li>)}</ul>
+                <button className="primary-button" onClick={() => window.location.reload()}>Jeg har lagret kodene</button>
+              </div>
+            ) : setup ? (
               <form onSubmit={enable}>
                 {setup.qr ? <img src={setup.qr} alt="QR-kode for tofaktor" width={180} height={180} /> : null}
                 <p>Manuell nøkkel: <code>{setup.secret}</code></p>
