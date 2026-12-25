@@ -40,7 +40,9 @@ def test_invited_driver_uses_email_or_phone_with_password(monkeypatch, identifie
     result, response = attempt(monkeypatch, identifier)
     assert result['user']['role'] == 'driver'
     assert result['token']
-    assert 'access_token=' in response.headers['set-cookie']
+    # Bearer-only auth (P0 CSRF fix): token is returned for the
+    # Authorization header and no auth cookie is issued.
+    assert 'set-cookie' not in response.headers
 
 
 @pytest.mark.parametrize('override', [{'role': 'user'}, {'disabled': True}, {'password': 'incorrect'}])
