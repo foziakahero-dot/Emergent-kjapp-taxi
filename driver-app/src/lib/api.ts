@@ -130,6 +130,9 @@ const normalizePayouts = (data: any = {}) => ({
   pending_net: safeNumber(data?.pending_net),
   pending_trips: safeNumber(data?.pending_trips),
   next_payout_date: data?.next_payout_date || data?.next_payout || null,
+  // Set only when the payouts request failed (#189); screens must show this
+  // instead of presenting the zeroed defaults below as real earnings.
+  load_error: typeof data?.load_error === 'string' && data.load_error ? data.load_error : null,
   settlement_recipient: data?.settlement_recipient || 'fleet',
   stripe_connect_ready: data?.stripe_connect_ready === true,
   payout_schedule: data?.payout_schedule || 'stripe_default',
@@ -167,7 +170,8 @@ export const driverApi = {
   weekly: () => api.get('/driver/history/weekly').then((r) => r.data),
   ratings: () => api.get('/driver/ratings').then((r) => r.data),
   payouts: () => api.get('/driver/payouts')
-    .then((r) => normalizePayouts(r.data)),
+    .then((r) => normalizePayouts(r.data))
+    .catch((e) => normalizePayouts({ load_error: apiError(e) })),
   vehicles: () => api.get('/driver/vehicles').then((r) => r.data),
   selectVehicle: (vehicle_id: string) => api.post(`/driver/vehicles/${vehicle_id}/select`).then((r) => r.data),
   updateCarIcon: (uri: string) => {

@@ -46,3 +46,25 @@ Run `backend/tests/test_customer_otp.py` and
 send SMS. After provider setup, test a permitted phone with a controlled SMS
 budget, verify signup and an existing account, and check that invalid codes and
 replays fail. SMS config flags alone do not prove real delivery.
+
+## Authenticated phone verification (#189)
+
+Separate from login/signup above, a signed-in user can verify ownership of a
+phone number (`backend/twilio_verify.py`, same Twilio Verify service):
+
+- `POST /api/auth/phone/send-otp` (auth) `{phone}` ->
+  `{ok, challenge_id, phone, expires_in: 600, channel}`. Numbers are
+  normalized to E.164 (bare Norwegian numbers get `+47`).
+- `POST /api/auth/phone/verify-otp` (auth) `{phone, code, challenge_id?}` ->
+  `{ok, phone, phone_verified: true, phone_verified_at}` and sets `phone`,
+  `phone_e164`, `phone_verified`, `phone_verified_at` on the user. A number
+  already verified on another account returns 409.
+
+Production/staging/QA require `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and
+`TWILIO_VERIFY_SERVICE_SID` (QA: `QA_`-prefixed names, separate Verify
+service). Without them the endpoints fail closed (503) outside
+development/test, where an internal fallback returns a `dev_code` (SHA-256
+hashed at rest, 10-minute TTL, max 5 attempts, never logged). `dev_code` is
+never returned in production/staging/QA. Sends/verifies are rate-limited per
+IP, per user and per phone; expired, exhausted or replayed challenges fail
+closed. Tests: `backend/tests/test_phone_otp.py` (Twilio HTTP mocked).

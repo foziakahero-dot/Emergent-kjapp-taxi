@@ -210,7 +210,7 @@ function TripDrawer({ trip, onClose, onChanged }: any) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const ev = tl.data?.events || [];
-  const active = ['searching','booking','driver_on_way','at_pickup','in_trip'].includes(trip.status);
+  const active = ['payment_authorizing','searching','booking','driver_on_way','at_pickup','in_trip'].includes(trip.status);
   const canRelease = ['driver_on_way','at_pickup'].includes(trip.status) && !!trip.driver_name;
   const isPaid = ['paid','captured'].includes(String(trip.payment_status || '').toLowerCase());
 
@@ -284,7 +284,7 @@ function TripDrawer({ trip, onClose, onChanged }: any) {
       <div className="section-title">Operatørkontroll</div>
       <Card style={{ marginBottom: 16 }}>
         <div className="dim" style={{ fontSize: 12, marginBottom: 10 }}>
-          Handlinger logges i revisjonsloggen. Betalte turer kan ikke få omskrevet pris; bruk refundering.
+          Handlinger logges i revisjonsloggen. Betalte turer kan ikke få omskrevet pris; bruk refundering. Avbrudd av tur i gang (in_trip) krever superadmin.
         </div>
         {trip.requires_manual_settlement ? <div className="error-banner" style={{ marginBottom: 10 }}>Denne turen krever manuelt oppgjør etter avbrudd.</div> : null}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

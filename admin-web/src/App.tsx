@@ -10,6 +10,7 @@ import BetaWaitlist from './BetaWaitlist';
 import DriverBonuses from './DriverBonuses';
 import Students from './Students';
 import Receipts from './Receipts';
+import ServiceAreas from './ServiceAreas';
 import {
   Dashboard, Live, Trips, Drivers, Customers, Vehicles, Documents, Finance, Support, Audit, Settings, TwoFactorCard,
 } from './pages';
@@ -32,6 +33,7 @@ const NAV = [
     { to: '/fleet-applications', label: 'Løyvesøknader', ic: 'file', superadminOnly: true },
     { to: '/fleets', label: 'Løyvehavere', ic: 'building', perm: 'operations' },
     { to: '/vehicles', label: 'Kjøretøy', ic: 'car', perm: 'operations' },
+    { to: '/service-areas', label: 'Serviceområder', ic: 'map', perm: 'operations' },
   ]},
   { group: 'Økonomi', items: [
     { to: '/receipts', label: 'Kvitteringer', ic: 'file', perm: 'finance' },
@@ -177,6 +179,7 @@ function Shell() {
             <Route path="/fleet-applications" element={gate('operations', <FleetApplications />, true)} />
             <Route path="/fleets" element={gate('operations', <FleetManagement />)} />
             <Route path="/vehicles" element={gate('operations', <Vehicles />)} />
+            <Route path="/service-areas" element={gate('operations', <ServiceAreas />)} />
             <Route path="/documents" element={gate('operations', <Documents />)} />
             <Route path="/receipts" element={gate('finance', <Receipts />)} />
             <Route path="/finance" element={gate('finance', <Finance />)} />

@@ -77,6 +77,12 @@ export const api = {
     http.patch(`/admin/drivers/${id}/capabilities`, { capabilities }).then((r) => r.data),
   interveneTrip: (id: string, body: any) =>
     http.post(`/admin/trips/${id}/intervene`, body).then((r) => r.data),
+  serviceAreas: () => http.get('/admin/service-areas').then((r) => r.data),
+  createServiceArea: (body: any) => http.post('/admin/service-areas', body).then((r) => r.data),
+  updateServiceArea: (id: string, body: any) =>
+    http.patch(`/admin/service-areas/${id}`, body).then((r) => r.data),
+  deleteServiceArea: (id: string) =>
+    http.delete(`/admin/service-areas/${id}`).then((r) => r.data),
   setUserStatus: (id: string, disabled: boolean, reason = '') =>
     http.post(`/admin/users/${id}/set-status`, { disabled, reason }).then((r) => r.data),
   reviewDoc: (id: string, body: any) =>

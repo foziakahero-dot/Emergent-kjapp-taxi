@@ -40,7 +40,7 @@ export default function DriverEarningsDetail() {
       <Text testID="driver-earnings-period-net" style={{ color: colors.text, fontFamily: font.semibold, fontSize: 40, lineHeight: 52, letterSpacing: -1.2, fontVariant: ['tabular-nums'], marginTop: 20 }}>{typeof income === 'number' && Number.isFinite(income) ? kr(income) : '— kr'}</Text>
       <Text style={[v10.secondary, { fontVariant: ['tabular-nums'] }]}>{typeof tripsCount === 'number' ? `${tripsCount} betalte turer` : 'Turantall ikke tilgjengelig'}{period === 'day' && typeof summary.data?.online_minutes === 'number' ? ` · ${Math.floor(summary.data.online_minutes / 60)} t ${summary.data.online_minutes % 60} min` : ''}</Text>
     </>}
-    <V10Section title="Oppgjør via fleet">{payouts.isPending ? <Loader /> : payouts.isError ? <V10State icon="wifiOff" title="Oppgjør kunne ikke hentes" body="Prøv igjen for å se oppdatert informasjon." action="Prøv igjen" onAction={() => void payouts.refetch()} /> : <V10Group>
+    <V10Section title="Oppgjør via fleet">{payouts.isPending ? <Loader /> : payouts.isError || payouts.data?.load_error ? <V10State icon="wifiOff" title="Oppgjør kunne ikke hentes" body="Prøv igjen for å se oppdatert informasjon." action="Prøv igjen" onAction={() => void payouts.refetch()} /> : <V10Group>
       <V10Row icon="payment" title={payoutDate ? `Neste utbetaling · ${payoutDate}` : 'Utbetaling via løyvehaveren'} subtitle={user?.fleet_name || 'Kontakt løyvehaveren for oppgjørsinformasjon'} />
       <V10Row border icon="earnings" title="Betalte turer · siste 7 dager" right={<Text style={v10.body}>{kr(payouts.data?.earned_net_7d)}</Text>} />
     </V10Group>}</V10Section>
