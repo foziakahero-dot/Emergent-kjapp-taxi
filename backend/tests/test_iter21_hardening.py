@@ -47,8 +47,9 @@ def test_cors_development_allows_localhost_and_preview():
     origins = compute_cors_origins("development", "https://github-app-builder-28.preview.emergentagent.com")
     assert "http://localhost:3000" in origins
     assert "https://github-app-builder-28.preview.emergentagent.com" in origins
-    # wildcard fallback only when no preview origin is known
-    assert "*" in compute_cors_origins("development", "*")
+    # no wildcard fallback: preview deployments must set FRONTEND_URL exactly
+    assert "*" not in compute_cors_origins("development", "*")
+    assert "*" not in compute_cors_origins("development", "")
 
 
 def test_production_rejects_weak_jwt_secret():
@@ -76,9 +77,11 @@ def test_demo_data_never_enabled_in_production():
     from server import demo_data_enabled
     assert demo_data_enabled("production", "true") is False
     assert demo_data_enabled("production", None) is False
-    assert demo_data_enabled("development", None) is True
+    # demo data is opt-in even in development, and never in shared envs
+    assert demo_data_enabled("development", None) is False
+    assert demo_data_enabled("development", "true") is True
     assert demo_data_enabled("development", "false") is False
-    assert demo_data_enabled("staging", "true") is True
+    assert demo_data_enabled("staging", "true") is False
 
 
 def test_server_source_has_no_hardcoded_admin_password():

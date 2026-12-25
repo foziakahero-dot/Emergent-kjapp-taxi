@@ -107,18 +107,37 @@ def test_owner_and_driver_through_public_api(panel_db):
                 json={},
             )
             result.raise_for_status()
-            owner = await sign_in(
-                c, "owner@example.com", result.json()["temp_password"]
+            # Temporary passwords never leave the server. Simulate the owner
+            # setting their own password via the forgot-password flow, which
+            # leaves must_reset_password in place until it is changed.
+            assert "temp_password" not in result.json()
+            panel_db.users.update_one(
+                {"email": "owner@example.com"},
+                {"$set": {"password_hash": server.hash_password("owner-fixture-temp")}},
             )
+            owner = await sign_in(c, "owner@example.com", "owner-fixture-temp")
+            # must_reset_password blocks the fleet surface until changed.
+            assert (await c.get("/api/fleet/me", headers=owner)).status_code == 403
             change = await c.post(
                 "/api/auth/change-password",
                 headers=owner,
                 json={
-                    "current_password": result.json()["temp_password"],
+                    "current_password": "owner-fixture-temp",
                     "new_password": "owner-fixture-new",
                 },
             )
             change.raise_for_status()
+            owner = await sign_in(c, "owner@example.com", "owner-fixture-new")
+            # Fleet owners must enrol 2FA before the fleet surface opens.
+            assert (await c.get("/api/fleet/me", headers=owner)).status_code == 403
+            setup = await c.post("/api/auth/2fa/setup", headers=owner)
+            setup.raise_for_status()
+            enable = await c.post(
+                "/api/auth/2fa/enable",
+                headers=owner,
+                json={"code": pyotp.TOTP(setup.json()["secret"]).now()},
+            )
+            enable.raise_for_status()
             owner = await sign_in(c, "owner@example.com", "owner-fixture-new")
             fleet_id = result.json()["fleet_id"]
             assert (await c.get("/api/fleet/me", headers=owner)).json()[

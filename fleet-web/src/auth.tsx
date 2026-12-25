@@ -8,12 +8,15 @@ export type FleetUser = {
   role?: string;
   approved?: boolean;
   fleet_id?: string;
+  totp_enabled?: boolean;
+  must_reset_password?: boolean;
 };
 
 type AuthContextValue = {
   user: FleetUser | null | undefined;
   sessionNotice: string;
-  login: (email: string, password: string) => Promise<FleetUser>;
+  login: (email: string, password: string) => Promise<any>;
+  verify2fa: (twofa_token: string, code: string) => Promise<FleetUser>;
   logout: () => void;
 };
 
@@ -57,11 +60,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => { mounted = false; setUnauthorizedHandler(() => {}); };
   }, []);
 
-  const login = async (email: string, password: string) => {
-    const res = await api.login(email, password);
-    if (res?.twofa_required) {
-      throw new Error('Denne kontoen krever en innloggingsflyt som ikke hører til løyvehaverportalen.');
-    }
+  const finishLogin = (res: any) => {
     const next = assertFleetOwner(res?.user);
     sessionStorage.setItem(TOKEN_KEY, res.token);
     setSessionNotice('');
@@ -69,13 +68,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return next;
   };
 
+  const login = async (email: string, password: string) => {
+    const res = await api.login(email, password);
+    if (res?.twofa_required) return res; // caller shows the 2FA code step
+    return finishLogin(res);
+  };
+
+  const verify2fa = async (twofa_token: string, code: string) =>
+    finishLogin(await api.verify2fa(twofa_token, code));
+
   const logout = () => {
     setSessionNotice('');
     sessionStorage.removeItem(TOKEN_KEY);
     setUser(null);
   };
 
-  return <AuthContext.Provider value={{ user, login, logout, sessionNotice }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ user, login, verify2fa, logout, sessionNotice }}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = () => useContext(AuthContext);

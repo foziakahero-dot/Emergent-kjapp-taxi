@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { api, FleetMe } from './api';
+import { api, apiError, FleetMe, TOKEN_KEY } from './api';
 import { useAuth } from './auth';
 import DriverSignup from './DriverSignup';
 import { DriversV2Page } from './FleetV2DriversPage';
@@ -115,6 +115,73 @@ function PortalShell() {
   );
 }
 
+function SecurityGate() {
+  const { user, logout } = useAuth();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [setup, setSetup] = useState<any>(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  const changePassword = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr('');
+    try {
+      const res = await api.changePassword(current, next);
+      if (res?.token) sessionStorage.setItem(TOKEN_KEY, res.token);
+      window.location.reload();
+    } catch (error) { setErr(apiError(error)); setBusy(false); }
+  };
+
+  const beginSetup = async () => {
+    setBusy(true); setErr('');
+    try { setSetup(await api.twofaSetup()); }
+    catch (error) { setErr(apiError(error)); }
+    finally { setBusy(false); }
+  };
+
+  const enable = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr('');
+    try { await api.twofaEnable(code.trim()); window.location.reload(); }
+    catch (error) { setErr(apiError(error)); setBusy(false); }
+  };
+
+  return (
+    <div className="auth-simple">
+      <Brand />
+      <div className="auth-simple-card">
+        <div className="login-card-kicker">SNAR FLEET</div>
+        {err ? <div role="alert" className="error-box">{err}</div> : null}
+        {user?.must_reset_password ? (
+          <form onSubmit={changePassword}>
+            <h1>Bytt passord</h1>
+            <p>Det midlertidige passordet må byttes før du får tilgang til portalen.</p>
+            <input type="password" autoComplete="current-password" placeholder="Nåværende passord" value={current} onChange={(e) => setCurrent(e.target.value)} required />
+            <input type="password" autoComplete="new-password" placeholder="Nytt passord (minst 8 tegn)" value={next} onChange={(e) => setNext(e.target.value)} required minLength={8} />
+            <button className="primary-button" disabled={busy}>{busy ? 'Lagrer…' : 'Bytt passord'}</button>
+          </form>
+        ) : (
+          <>
+            <h1>Aktiver tofaktor</h1>
+            <p>Tofaktor er obligatorisk for løyvehavere. Skann QR-koden med en autentiseringsapp og bekreft med engangskoden.</p>
+            {setup ? (
+              <form onSubmit={enable}>
+                {setup.qr ? <img src={setup.qr} alt="QR-kode for tofaktor" width={180} height={180} /> : null}
+                <p>Manuell nøkkel: <code>{setup.secret}</code></p>
+                <input inputMode="numeric" autoComplete="one-time-code" placeholder="Engangskode" value={code} onChange={(e) => setCode(e.target.value)} required />
+                <button className="primary-button" disabled={busy}>{busy ? 'Aktiverer…' : 'Aktiver tofaktor'}</button>
+              </form>
+            ) : (
+              <button className="primary-button" disabled={busy} onClick={beginSetup}>{busy ? 'Klargjør…' : 'Sett opp tofaktor'}</button>
+            )}
+          </>
+        )}
+        <button className="text-link" onClick={logout}>Logg ut</button>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const { user } = useAuth();
   const location = useLocation();
@@ -135,5 +202,6 @@ export default function App() {
       </Routes>
     );
   }
+  if (user.must_reset_password || !user.totp_enabled) return <SecurityGate />;
   return <PortalShell key={JSON.stringify([user.id ?? user.email, user.fleet_id])} />;
 }

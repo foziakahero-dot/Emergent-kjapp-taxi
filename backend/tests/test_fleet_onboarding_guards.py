@@ -76,7 +76,7 @@ def test_authenticated_password_change_revokes_old_tokens_without_email(state):
     decode=lambda token:jwt.decode(token,server.JWT_SECRET,algorithms=[server.JWT_ALGORITHM])
     assert server._session_is_current(decode(old),user) is False
     assert server._session_is_current(decode(result['token']),user) is True
-    assert 'access_token=' in response.headers['set-cookie']
+    assert 'set-cookie' not in response.headers  # Bearer-only auth: no auth cookie is issued
     assert raw.onboarding_email_outbox.count_documents({})==0
 
 

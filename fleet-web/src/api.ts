@@ -277,6 +277,12 @@ export const api = {
   login: (email: string, password: string) =>
     http.post('/auth/login', { email, password }).then((r) => r.data),
   me: () => http.get('/auth/me').then((r) => r.data),
+  verify2fa: (twofa_token: string, code: string) =>
+    http.post('/auth/2fa/verify-login', { twofa_token, code }).then((r) => r.data),
+  twofaSetup: () => http.post('/auth/2fa/setup').then((r) => r.data),
+  twofaEnable: (code: string) => http.post('/auth/2fa/enable', { code }).then((r) => r.data),
+  changePassword: (current_password: string, new_password: string) =>
+    http.post('/auth/change-password', { current_password, new_password }).then((r) => r.data),
   forgotPassword: (email: string) => http.post('/auth/forgot-password', { email }).then((r) => r.data),
   checkResetToken: (token: string) => http.get(`/auth/reset-password/${token}`).then((r) => r.data),
   resetPassword: (token: string, new_password: string) =>
