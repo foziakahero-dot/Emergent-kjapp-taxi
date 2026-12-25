@@ -46,7 +46,6 @@ export const authApi = {
   acceptLegal: (legal_version = '2026-09') => api.post('/auth/accept-legal', { accepted_terms: true, legal_version }).then((r) => r.data),
   me: () => api.get('/auth/me', { timeout: 10000 }).then((r) => r.data),
   logout: (token?: string) => api.post('/auth/logout', undefined, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined).then((r) => r.data),
-  googleSession: (session_id: string) => api.post('/auth/google/session', { session_id }).then((r) => r.data),
   appleSignIn: (data: { identity_token: string; fullName?: string; email?: string | null }) =>
     api.post('/auth/apple', data).then((r) => r.data),
 };
@@ -161,9 +160,17 @@ export const safetyApi = {
   shareLink: (tripId: string) => api.post(`/trips/${tripId}/share-link`).then((r) => r.data),
 };
 
+export type GdprDeleteReauth = { password?: string; totp_code?: string };
 export const gdprApi = {
   export: () => api.get('/gdpr/export').then((r) => r.data),
-  delete: () => api.delete('/gdpr/delete').then((r) => r.data),
+  // Re-authentication is enforced server-side (401/403 with detail on
+  // missing/wrong password or TOTP code); only send fields the user filled in.
+  delete: (reauth: GdprDeleteReauth = {}) => {
+    const body: GdprDeleteReauth = {};
+    if (reauth.password) body.password = reauth.password;
+    if (reauth.totp_code) body.totp_code = reauth.totp_code;
+    return api.delete('/gdpr/delete', { data: body }).then((r) => r.data);
+  },
 };
 
 export const mePlacesApi = {

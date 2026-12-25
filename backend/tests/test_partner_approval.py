@@ -46,11 +46,11 @@ async def submitted(state):
     for kind in ('firmaattest', 'loyvebevis', 'vognkort', 'forsikring', 'bank'):
         path=f'application/{token}/{kind}'
         await server.put_stored_document(path, b'%PDF-test', 'application/pdf')
-        raw.uploaded_files.insert_one({'storage_path': path, 'application_token': token, 'scope': 'fleet-applications'})
+        import hashlib as _h; raw.uploaded_files.insert_one({'storage_path': path, 'application_token_hash': _h.sha256(token.encode()).hexdigest(), 'scope': 'fleet-applications'})
         docs[kind]={'path': path, 'content_type': 'application/pdf', 'original_filename': kind+'.pdf'}
     result=await server.submit_fleet_application(server.FleetApplicationSubmitRequest(upload_token=token, documents=docs), request)
     assert result['status']=='pending' and result['confirmation_email_status']=='not_configured'
-    return raw.fleet_applications.find_one({'upload_token': token})
+    import hashlib as _h; return raw.fleet_applications.find_one({'upload_token_hash': _h.sha256(token.encode()).hexdigest()})
 
 
 def test_application_docs_and_own_fleet_access_after_approval(state):
@@ -60,7 +60,7 @@ def test_application_docs_and_own_fleet_access_after_approval(state):
         assert raw.fleets.count_documents({})==0 and raw.users.count_documents({})==0
         result=await server.superadmin_approve_application(str(application['_id']), server.FleetApplicationDecisionRequest(), {'id': str(ObjectId())})
         fleet=raw.fleets.find_one()
-        assert fleet['commission_rate']==.12 and fleet['bank_account']=='86011117947'
+        assert fleet['commission_rate']==.12 and 'bank_account' not in fleet and fleet['bank_account_last4']=='7947' and fleet['bank_account_registered'] is True
         owner=raw.users.find_one({'_id': ObjectId(result['fleet_owner_user_id'])})
         assert owner['role']=='fleet_owner' and owner['fleet_id']==result['fleet_id']
         assert raw.fleet_applications.find_one()['status']=='approved'

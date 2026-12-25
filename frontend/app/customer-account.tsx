@@ -26,6 +26,8 @@ export default function CustomerAccount() {
   const [view, setView] = useState<'menu' | 'help' | ProfileDetail>('menu');
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmText, setConfirmText] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteTotp, setDeleteTotp] = useState('');
   const [deleting, setDeleting] = useState(false);
   const deleteLock = useRef(false);
   const [deleteError, setDeleteError] = useState('');
@@ -43,8 +45,7 @@ export default function CustomerAccount() {
       // returns an OIDC ID token that is verified by the customer-only API.
       const identity = await googleIdentity(await authApi.nativeConfig(), 'link');
       if (!identity) return;
-      if (typeof identity === 'string') await authApi.linkGoogle(identity);
-      else if (!identity.session?.linked) throw new Error('Google-koblingen kunne ikke bekreftes.');
+      await authApi.linkGoogle(identity);
       await refresh();
     } catch (error) { setGoogleError(apiError(error)); }
     finally { googleLock.current = false; setGoogleBusy(false); }
@@ -81,11 +82,12 @@ export default function CustomerAccount() {
     setDeleting(true);
     setDeleteError('');
     try {
-      await gdprApi.delete();
+      await gdprApi.delete({ password: deletePassword, totp_code: deleteTotp.trim() });
+      setDeletePassword(''); setDeleteTotp('');
       await logout();
       router.replace('/');
-    } catch {
-      setDeleteError(t("Kunne ikke slette kontoen akkurat nå. Prøv igjen."));
+    } catch (error) {
+      setDeleteError(apiError(error));
       setDeleting(false);
     } finally { deleteLock.current = false; }
   };
@@ -136,7 +138,29 @@ export default function CustomerAccount() {
           <View style={s.modalCard}>
             <View style={s.modalIcon}><Icon name="shield" size={24} color={colors.danger} /></View>
             <Text style={s.modalTitle}>{t("Slette kontoen din?")}</Text>
-            <Text style={s.modalBody}>{t("Dette kan ikke angres. Skriv «SLETT» for å bekrefte permanent sletting.")}</Text>
+            <Text style={s.modalBody}>{t("Dette kan ikke angres. Bekreft med passordet ditt og skriv «SLETT» for å bekrefte permanent sletting.")}</Text>
+            <TextInput
+              testID="profile-delete-password-input"
+              accessibilityLabel={t("Passord")}
+                    placeholder={t("Passord")}
+              placeholderTextColor={colors.textMuted}
+              secureTextEntry
+              autoComplete="current-password"
+              value={deletePassword}
+              onChangeText={setDeletePassword}
+              style={[s.modalInput, { letterSpacing: 0, textAlign: 'left' }]}
+            />
+            {user?.totp_enabled ? <TextInput
+              testID="profile-delete-totp-input"
+              accessibilityLabel={t("Engangskode (2FA)")}
+                    placeholder={t("Engangskode (2FA)")}
+              placeholderTextColor={colors.textMuted}
+              keyboardType="number-pad"
+              autoComplete="one-time-code"
+              value={deleteTotp}
+              onChangeText={setDeleteTotp}
+              style={s.modalInput}
+            /> : null}
             <TextInput
               testID="profile-delete-confirm-input"
               placeholder="SLETT"
@@ -146,7 +170,7 @@ export default function CustomerAccount() {
               onChangeText={setConfirmText}
               style={s.modalInput}
             />
-            {deleteError ? <Text style={s.deleteError}>{deleteError}</Text> : null}
+            {deleteError ? <Text testID="profile-delete-error" accessibilityRole="alert" style={s.deleteError}>{deleteError}</Text> : null}
             <Button
               label={t("Slett konto permanent")}
               variant="danger"
@@ -160,6 +184,8 @@ export default function CustomerAccount() {
               onPress={() => {
                 setDeleteOpen(false);
                 setConfirmText('');
+                setDeletePassword('');
+                setDeleteTotp('');
                 setDeleteError('');
               }}
               style={{ marginTop: 12, alignItems: 'center' }}

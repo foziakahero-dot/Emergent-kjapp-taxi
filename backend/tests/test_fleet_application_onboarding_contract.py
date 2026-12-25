@@ -35,7 +35,7 @@ def test_draft_and_submit_block_duplicate_companies():
     submit = SOURCE.split('def submit_fleet_application', 1)[1].split("\n@api.", 1)[0]
     assert "normalize_org_number(body.org_number)" in draft
     assert "_ensure_no_duplicate_fleet_application(org_number)" in draft
-    assert "_ensure_no_duplicate_fleet_application(" in submit and "exclude_token=body.upload_token" in submit
+    assert "_ensure_no_duplicate_fleet_application(" in submit and 'exclude_id=app_doc["_id"]' in submit
 
 
 def test_admin_list_includes_every_open_status():

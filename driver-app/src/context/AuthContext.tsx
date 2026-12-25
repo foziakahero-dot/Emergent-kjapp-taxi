@@ -27,6 +27,7 @@ export type User = {
   identity_recheck_trigger?: string;
   next_identity_check_at?: string;
   identity_verified_at?: string;
+  totp_enabled?: boolean;
 } | null;
 
 type AuthCtx = {

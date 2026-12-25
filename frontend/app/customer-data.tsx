@@ -7,6 +7,7 @@ import { colors, font, makeStyles, useColorTheme } from '@/src/theme';
 import { Icon } from '@/src/components/Icon';
 import { Button } from '@/src/components/ui';
 import { gdprApi } from '@/src/lib/api';
+import { apiError } from '@/src/lib/format';
 import { V10Action, V10Group, V10Header, V10Row, V10Screen, V10Section, v10 } from '@/src/components/V10UI';
 import { useTranslation } from '@/src/lib/customerLanguage';
 import { useAuth } from '@/src/context/AuthContext';
@@ -16,13 +17,15 @@ export default function CustomerData() {
   const { t } = useTranslation();
   const s = useStyles();
   const router = useRouter();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
   const deleteLock = useRef(false);
   const [deleteError, setDeleteError] = useState('');
   const [exporting, setExporting] = useState(false);
   const [exportInfo, setExportInfo] = useState<string>('');
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [confirmText, setConfirmText] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteTotp, setDeleteTotp] = useState('');
   const [deleting, setDeleting] = useState(false);
   const version = Constants.expoConfig?.version || '1.0.0';
   const buildNumber =
@@ -84,11 +87,12 @@ export default function CustomerData() {
     deleteLock.current = true; setDeleteError('');
     setDeleting(true);
     try {
-      await gdprApi.delete();
+      await gdprApi.delete({ password: deletePassword, totp_code: deleteTotp.trim() });
+      setDeletePassword(''); setDeleteTotp('');
       await logout();
       router.replace('/');
-    } catch {
-      setDeleteError(t("Kunne ikke slette kontoen. Prøv igjen når forbindelsen er tilbake."));
+    } catch (error) {
+      setDeleteError(apiError(error));
       setDeleting(false);
     } finally { deleteLock.current = false; }
   };
@@ -116,7 +120,29 @@ export default function CustomerData() {
                 <View style={s.modalCard}>
                   <View style={s.modalIcon}><Icon name="shield" size={24} color={colors.danger} /></View>
                   <Text style={s.modalTitle}>{t("Slette kontoen din?")}</Text>
-                  <Text style={s.modalBody}>{t("Dette kan ikke angres. Skriv «SLETT» for å bekrefte.")}</Text>
+                  <Text style={s.modalBody}>{t("Dette kan ikke angres. Bekreft med passordet ditt og skriv «SLETT».")}</Text>
+                  <TextInput
+                    testID="gdpr-delete-password-input"
+                    accessibilityLabel={t("Passord")}
+                    placeholder={t("Passord")}
+                    placeholderTextColor={colors.textMuted}
+                    secureTextEntry
+                    autoComplete="current-password"
+                    value={deletePassword}
+                    onChangeText={setDeletePassword}
+                    style={[s.modalInput, { letterSpacing: 0, textAlign: 'left' }]}
+                  />
+                  {user?.totp_enabled ? <TextInput
+                    testID="gdpr-delete-totp-input"
+                    accessibilityLabel={t("Engangskode (2FA)")}
+                    placeholder={t("Engangskode (2FA)")}
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="number-pad"
+                    autoComplete="one-time-code"
+                    value={deleteTotp}
+                    onChangeText={setDeleteTotp}
+                    style={s.modalInput}
+                  /> : null}
                   <TextInput
                     testID="gdpr-delete-confirm-input"
                     placeholder="SLETT"
@@ -136,7 +162,7 @@ export default function CustomerData() {
                     testID="gdpr-delete-confirm"
                     style={{ marginTop: 14 }}
                   />
-                  <Pressable onPress={() => { setDeleteOpen(false); setConfirmText(''); }} style={{ marginTop: 12, minHeight: 44, alignItems: 'center', justifyContent: 'center' }} testID="gdpr-delete-cancel">
+                  <Pressable onPress={() => { setDeleteOpen(false); setConfirmText(''); setDeletePassword(''); setDeleteTotp(''); setDeleteError(''); }} style={{ marginTop: 12, minHeight: 44, alignItems: 'center', justifyContent: 'center' }} testID="gdpr-delete-cancel">
                     <Text style={{ color: colors.textMuted, fontSize: 14 }}>{t("Avbryt")}</Text>
                   </Pressable>
                 </View>

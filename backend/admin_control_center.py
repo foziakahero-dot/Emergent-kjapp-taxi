@@ -14,6 +14,7 @@ All routes reuse the existing FastAPI/MongoDB/auth/audit infrastructure.
 # These routes declare request models inside the installer. Keep concrete types
 # in endpoint annotations so FastAPI resolves JSON bodies in that local scope.
 import asyncio
+import hashlib
 import html
 import os
 import secrets
@@ -519,7 +520,8 @@ def install_admin_control_center(
         canonical_plate = str(vehicle.get("plate") or "").strip().upper()
         canonical_type = vehicle.get("vehicle_type") or "ai-first"
         doc = {
-            "token": token,
+            # P1/H3: store only the hash; plaintext goes out once (email/response).
+            "token_hash": hashlib.sha256(token.encode("utf-8")).hexdigest(),
             "vehicle_id": str(vehicle["_id"]),
             "car": canonical_car,
             "plate": canonical_plate,
@@ -534,6 +536,7 @@ def install_admin_control_center(
             "email_sent": False,
         }
         await db.driver_invites.insert_one(doc)
+        # Server-configured domain only; never Origin/Referer.
         base = os.getenv("SNAR_PUBLIC_URL", os.getenv("KJAPP_PUBLIC_URL", "https://snarapp.no")).rstrip("/")
         invite_url = f"{base}/driver-signup/{token}"
         safe_name = html.escape(str(fleet.get("name") or "SNAR-flåten"))
@@ -549,13 +552,14 @@ def install_admin_control_center(
         )
         sent = await asyncio.to_thread(send_email, email, "Invitasjon: Bli sjåfør for SNAR", mail)
         if sent:
-            await db.driver_invites.update_one({"token": token}, {"$set": {"email_sent": True}})
+            await db.driver_invites.update_one({"_id": doc["_id"]}, {"$set": {"email_sent": True}})
         await audit(current, "fleet.driver_invite", "fleet", fleet_id, None,
                     {"email": email, "vehicle_id": str(vehicle["_id"]), "plate": canonical_plate, "email_sent": bool(sent)})
         return {
             "ok": True,
             "email_sent": bool(sent),
             "invite_url": invite_url,
+            "invite_id": str(doc["_id"]),
             "vehicle_id": str(vehicle["_id"]),
             "expires_at": doc["expires_at"],
         }

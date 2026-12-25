@@ -1,5 +1,6 @@
 """Execute the actual support/AI endpoints without provider calls or real tickets."""
 import ast
+import hashlib
 import logging
 import asyncio
 from datetime import datetime, timezone
@@ -21,7 +22,8 @@ def endpoints(key='fixture-key'):
     source = ast.parse(Path(__file__).resolve().parents[1].joinpath('server.py').read_text())
     nodes = []
     for node in source.body:
-        if isinstance(node, ast.AsyncFunctionDef) and node.name in {
+        if isinstance(node, (ast.AsyncFunctionDef, ast.FunctionDef)) and node.name in {
+            '_bound_ai_session_id',
             'ai_chat', 'create_public_support_ticket', 'create_customer_support_case', '_owned_support_trip', 'admin_tickets',
         }:
             node.decorator_list = []
@@ -30,7 +32,7 @@ def endpoints(key='fixture-key'):
     tickets = SimpleNamespace(insert_one=AsyncMock(return_value=SimpleNamespace(inserted_id='confirmed-ticket')),
                               update_one=AsyncMock())
     context = {'support_answers':support_answers, 'AI_LLM_KEY':key, 'AI_SYSTEM':'fixture-system', 'APP_ENV':'qa', 'provider_chat_session':provider_chat_session,
-               'logging':logging, 'ChatRequest':object, 'PublicSupportRequest':object,
+               'logging':logging, 'hashlib':hashlib, 'ChatRequest':object, 'PublicSupportRequest':object,
                'Request':object, 'Depends':lambda value:None, 'get_current_user':None, 'require_customer':None,
                'HTTPException':HTTPException, '_enforce_rate_limit':AsyncMock(),
                'db':SimpleNamespace(chat_messages=chats, support_tickets=tickets,
@@ -75,7 +77,7 @@ class SupportChatTests(unittest.IsolatedAsyncioTestCase):
         with patch.dict('os.environ', {'QA_AI_ENABLED':'true','QA_AI_GATEWAY_API_KEY':'dedicated'}), patch.object(support_answers,'gateway_reply',new=AsyncMock(return_value='Svar på spørsmålet')) as gateway:
             result=await self.invoke(ctx)
         self.assertEqual(result['reply'],'Svar på spørsmålet')
-        self.assertEqual(gateway.await_args.args[3:5],('actual-user','support-session'))
+        self.assertEqual(gateway.await_args.args[3:5],('actual-user','u_05006d44bfae14ec0a5d2fd5aa987d67'))
         self.assertEqual(chats.insert_one.await_count,2)
 
     async def test_gateway_request_uses_only_prior_turns_in_this_customers_session(self):
@@ -203,7 +205,7 @@ class SupportChatTests(unittest.IsolatedAsyncioTestCase):
         ctx,chats,_=endpoints();module,chat=self.provider()
         with patch.dict(sys.modules,{'emergentintegrations.llm.chat':module}):
             response=await self.invoke(ctx)
-        self.assertEqual(response,{'reply':'Confirmed provider reply','session_id':'support-session'})
+        self.assertEqual(response,{'reply':'Confirmed provider reply','session_id':'u_05006d44bfae14ec0a5d2fd5aa987d67'})
         self.assertEqual(chat.send_message.call_args.args[0].text,'Actual support question')
         rows=[call.args[0] for call in chats.insert_one.call_args_list]
         self.assertEqual([row['role'] for row in rows],['user','assistant'])

@@ -5,6 +5,7 @@ load_dotenv()
 
 import os
 import asyncio
+import hashlib
 import html as html_escape
 import math
 import random
@@ -337,6 +338,94 @@ ALLOWED_UPLOAD_MIME = {
     "image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf",
 }
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024  # 8 MB per file
+
+
+# ---- One-time token hygiene (P1/H3) ----
+# Driver-invite and fleet-application upload tokens are bearer secrets. Only
+# their SHA-256 hash is stored; the plaintext exists once, in the creation
+# response / invitation email. Lookup stays backward compatible with legacy
+# plaintext records ($or hash/plain) and migrates a legacy record on first
+# use (sets the hash, unsets the plaintext). Resend/retry therefore rotates
+# the token: the old plaintext cannot be recovered from the hash.
+def _sha256_token(token) -> str:
+    return hashlib.sha256(str(token or "").encode("utf-8")).hexdigest()
+
+
+def _token_match_filter(hash_field: str, plain_field: str, token) -> dict:
+    return {"$or": [{hash_field: _sha256_token(token)}, {plain_field: token}]}
+
+
+async def _find_by_token(collection, hash_field: str, plain_field: str, token, extra: dict = None):
+    """Find a token-bearing doc by plaintext token, migrating legacy records."""
+    if not token:
+        return None
+    query = dict(extra or {})
+    query.update(_token_match_filter(hash_field, plain_field, token))
+    doc = await collection.find_one(query)
+    if doc and doc.get(plain_field) == token:
+        # Legacy plaintext record: hash it now and drop the plaintext.
+        await collection.update_one(
+            {"_id": doc["_id"]},
+            {"$set": {hash_field: _sha256_token(token)}, "$unset": {plain_field: ""}},
+        )
+        doc[hash_field] = _sha256_token(token)
+        doc.pop(plain_field, None)
+    return doc
+
+
+def _bank_account_fields(bank_account: str) -> dict:
+    """P1/H7: never persist a full bank account from the public intake.
+
+    Only the last four digits plus a registered flag are kept (enough for
+    admin/fleet display and the submit/approve presence checks). The full
+    account is collected later in the authenticated Fleet portal / Stripe
+    KYC, as the approval email already instructs. No hash is stored: there
+    is no duplicate-account check that needs one, and a hash of an 11-digit
+    number would be trivially reversible by enumeration.
+    """
+    digits = re.sub(r"\D", "", str(bank_account or ""))
+    return {
+        "bank_account_last4": digits[-4:] if len(digits) >= 4 else "",
+        "bank_account_registered": bool(digits),
+    }
+
+
+def _bank_registered(doc: dict) -> bool:
+    """Presence check accepting both new last4 records and legacy plaintext."""
+    return bool(
+        (doc or {}).get("bank_account_registered")
+        or str((doc or {}).get("bank_account_last4") or "").strip()
+        or str((doc or {}).get("bank_account") or "").strip()
+    )
+
+
+def _public_bank_fields(doc: dict) -> dict:
+    """Masked bank fields for API responses; never the full account."""
+    last4 = str((doc or {}).get("bank_account_last4") or "").strip()
+    if not last4:
+        digits = re.sub(r"\D", "", str((doc or {}).get("bank_account") or ""))
+        last4 = digits[-4:] if len(digits) >= 4 else ""
+    return {
+        "bank_account_last4": last4,
+        "bank_account_registered": _bank_registered(doc),
+        # Masked display value for existing clients that render bank_account.
+        "bank_account": f"•••• •• {last4}" if last4 else "",
+    }
+
+
+def _sanitize_fleet_application(doc: dict) -> dict:
+    """Strip token/hash and full bank account from an application response."""
+    out = {k: v for k, v in (doc or {}).items()
+           if k not in ("upload_token", "upload_token_hash", "bank_account",
+                        "approval_lock", "approval_locked_at")}
+    out.update(_public_bank_fields(doc))
+    return out
+
+
+def _sanitize_fleet(doc: dict) -> dict:
+    out = {k: v for k, v in (doc or {}).items() if k != "bank_account"}
+    out.update(_public_bank_fields(doc))
+    return out
 
 client = AsyncIOMotorClient(
     MONGO_URL,
@@ -1552,6 +1641,12 @@ async def lifespan(app: FastAPI):
     await db.fleet_vehicles.create_index([("fleet_id", 1), ("assigned_driver_id", 1)])
     await db.fleet_vehicles.create_index("active_driver_id")
     await db.onboarding_email_outbox.create_index([("status", 1), ("next_attempt_at", 1)])
+    # P1/H3: hashed one-time token lookups (legacy plaintext fields remain
+    # queryable during migration via the $or fallback).
+    await db.driver_invites.create_index("token_hash", sparse=True)
+    await db.fleet_applications.create_index("upload_token_hash", sparse=True)
+    await db.uploaded_files.create_index("invite_token_hash", sparse=True)
+    await db.uploaded_files.create_index("application_token_hash", sparse=True)
     await db.password_reset_tokens.create_index("token")
     await db.password_reset_tokens.create_index("expires_at", expireAfterSeconds=0)
     await db.revoked_tokens.create_index("jti", unique=True)
@@ -2440,12 +2535,20 @@ async def _clear_failed_logins(email: str, ip: str):
     await db.login_attempts.delete_many({"identifier": {"$in": [f"email:{email}", f"ip:{ip}"]}})
 
 
-async def _enforce_rate_limit(request: Request, scope: str, limit: int, window_seconds: int):
-    """Cross-process fixed-window limiter backed by MongoDB. Buckets expire automatically."""
+async def _enforce_rate_limit(request: Request, scope: str, limit: int, window_seconds: int, subject: Optional[str] = None):
+    """Cross-process fixed-window limiter backed by MongoDB. Buckets expire automatically.
+
+    Default bucket is per client IP (unchanged for existing callers). Pass
+    ``subject`` (e.g. ``f"user:{user_id}"``) to bucket by an authenticated
+    identity instead, so one account cannot burn quota from many IPs and
+    users behind a shared NAT do not starve each other.
+    """
     now = datetime.now(timezone.utc)
     ip = _client_ip(request)
     bucket = int(now.timestamp()) // int(window_seconds)
-    key = f"{scope}:{ip}:{bucket}"
+    # Hash the subject so raw user ids are not needed as bucket keys.
+    identity = hashlib.sha256(str(subject).encode("utf-8")).hexdigest()[:32] if subject else ip
+    key = f"{scope}:{identity}:{bucket}"
     expires_at = now + timedelta(seconds=max(window_seconds * 2, 120))
     await db.rate_limit_buckets.update_one(
         {"_id": key},
@@ -2453,7 +2556,8 @@ async def _enforce_rate_limit(request: Request, scope: str, limit: int, window_s
             "$inc": {"count": 1},
             "$setOnInsert": {
                 "scope": scope,
-                "ip": ip,
+                "ip": ip if not subject else None,
+                "subject": bool(subject),
                 "bucket": bucket,
                 "created_at": now,
                 "expires_at": expires_at,
@@ -2774,6 +2878,8 @@ def _password_reset_token_hash(token: str) -> str:
 
 
 def email_password_reset_html(reset_url: str, fallback_url: Optional[str] = None) -> str:
+    reset_url = html_escape.escape(str(reset_url or ""), quote=True)
+    fallback_url = html_escape.escape(str(fallback_url), quote=True) if fallback_url else None
     return f"""
     <div style="font-family:'Segoe UI',Arial,sans-serif;background:#0B1013;color:#F4F4F0;padding:32px;border-radius:16px;max-width:520px;margin:auto;">
       <div style="font-weight:700;font-size:26px;letter-spacing:0.5px;">SNAR</div>
@@ -3931,13 +4037,41 @@ class TranslateRequest(BaseModel):
     target_lang: str  # e.g. "no", "en", "pl", "ur", "so"
 
 
+def _bound_ai_session_id(user_id: str, client_session_id: Optional[str]) -> str:
+    """Bind a client-chosen AI session id to its owner.
+
+    The stored/returned session id is a hash of (user_id, client id), so a
+    session id chosen by one user can never address another user's history,
+    support case or provider conversation. Clients should keep sending their
+    own stable id (or omit it); the returned id is the server-bound form.
+    """
+    raw = (client_session_id or "").strip() or "default"
+    digest = hashlib.sha256(f"{user_id}\0{raw}".encode("utf-8")).hexdigest()[:32]
+    return f"u_{digest}"
+
+
+# Translation cache: keyed by hash only — the source text (often a private
+# trip-chat message) is never stored in plaintext. Legacy cache documents
+# that contain a plaintext "text" field are never read by this code and
+# should be purged once (db.translation_cache.delete_many({"text": {"$exists": True}})).
+TRANSLATION_CACHE_TTL_DAYS = 7
+
+
+def _translation_cache_key(text: str, lang: str) -> dict:
+    return {
+        "text_hash": hashlib.sha256(f"{lang}\0{text}".encode("utf-8")).hexdigest(),
+        "target": lang,
+    }
+
+
 @api.post("/ai/translate")
 async def ai_translate(body: TranslateRequest, request: Request, current=Depends(get_current_user)):
     await _enforce_rate_limit(request, "ai-translate", 60, 60)
+    await _enforce_rate_limit(request, "ai-translate-user", 60, 60, subject=f"user:{current['id']}")
     """
     Auto-translate a chat message. Passenger + driver both use this from ChatModal
-    (small "Oversett" button under each message). Cached per (text+target) in Mongo
-    to avoid re-hitting the LLM.
+    (small "Oversett" button under each message). Cached per (hash(text)+target)
+    in Mongo to avoid re-hitting the LLM; plaintext is never cached.
     """
     text = (body.text or "").strip()
     if not text:
@@ -3947,10 +4081,10 @@ async def ai_translate(body: TranslateRequest, request: Request, current=Depends
     lang = (body.target_lang or "no").strip().lower()
     if lang not in {"no", "nb", "nn", "en", "sv", "da", "de", "es", "fr", "pl", "ur", "ar", "so", "ti", "fa", "tr", "ru", "uk", "vi", "th", "zh", "hi"}:
         raise HTTPException(400, "Språk støttes ikke")
-    # Cache lookup (30-day TTL — cache invalidates if translation is older than 30 days)
-    key = {"text": text, "target": lang}
+    # Cache lookup (7-day TTL, hash-keyed; legacy plaintext docs never match)
+    key = _translation_cache_key(text, lang)
     now = datetime.now(timezone.utc)
-    ttl_cutoff = (now - timedelta(days=30)).isoformat()
+    ttl_cutoff = (now - timedelta(days=TRANSLATION_CACHE_TTL_DAYS)).isoformat()
     cached = await db.translation_cache.find_one({**key, "created_at": {"$gte": ttl_cutoff}})
     if cached and cached.get("translation"):
         return {"translation": cached["translation"], "cached": True, "target_lang": lang}
@@ -3982,6 +4116,7 @@ class TranscribeRequest(BaseModel):
 @api.post("/ai/transcribe")
 async def ai_transcribe(body: TranscribeRequest, request: Request, current=Depends(get_current_user)):
     await _enforce_rate_limit(request, "ai-transcribe", 20, 60)
+    await _enforce_rate_limit(request, "ai-transcribe-user", 20, 60, subject=f"user:{current['id']}")
     """
     Speech-to-text via OpenAI Whisper (via Emergent LLM key).
     Used by:
@@ -4328,7 +4463,7 @@ async def create_customer_support_case(body: ChatRequest, request: Request, curr
         raise HTTPException(400, "Skriv en henvendelse på 10–4000 tegn.")
     trip = await _owned_support_trip(current["id"], body.trip_id) if body.trip_id else None
     ticket = await support_answers.create_case(
-        db.support_tickets, current, body.session_id or "support", message,
+        db.support_tickets, current, _bound_ai_session_id(current["id"], body.session_id or "support"), message,
         urgent=bool(support_answers.URGENT.search(message)), trip_id=(trip or {}).get("trip_id"),
     )
     return {"ok": True, "ticket_id": ticket}
@@ -4337,10 +4472,11 @@ async def create_customer_support_case(body: ChatRequest, request: Request, curr
 @api.post("/ai/chat")
 async def ai_chat(body: ChatRequest, request: Request, current=Depends(get_current_user)):
     await _enforce_rate_limit(request, "ai-chat", 30, 60)
+    await _enforce_rate_limit(request, "ai-chat-user", 30, 60, subject=f"user:{current['id']}")
     message = (body.message or "").strip()
     if not message or len(message) > 4000:
         raise HTTPException(status_code=400, detail="Skriv en melding på 1–4000 tegn.")
-    session_id = body.session_id or f"user_{current['id']}"
+    session_id = _bound_ai_session_id(current["id"], body.session_id)
     raw_trip_id = getattr(body, "trip_id", None)
     trip = None
     if raw_trip_id and current.get("role") in (None, "user", "customer"):
@@ -4421,9 +4557,17 @@ async def ai_chat(body: ChatRequest, request: Request, current=Depends(get_curre
 
 @api.get("/ai/history")
 async def ai_history(session_id: Optional[str] = None, current=Depends(get_current_user)):
-    sid = session_id or f"user_{current['id']}"
+    # Only ever the caller's own messages: user_id filter plus the
+    # owner-bound session id (a foreign session id resolves to an empty
+    # bound id under this user, never to the other user's history).
+    sid = _bound_ai_session_id(current["id"], session_id)
+    # Legacy rows stored under the raw client id / user_<id> default remain
+    # visible to their owner only (the user_id filter is the boundary).
+    candidates = {sid, session_id or f"user_{current['id']}"}
     msgs = []
-    async for m in db.chat_messages.find({"user_id": current["id"], "session_id": sid}).sort("created_at", 1).limit(200):
+    async for m in db.chat_messages.find(
+        {"user_id": current["id"], "session_id": {"$in": sorted(candidates)}}
+    ).sort("created_at", 1).limit(200):
         m["id"] = str(m["_id"])
         m.pop("_id", None)
         msgs.append(m)
@@ -4459,6 +4603,60 @@ def customer_public(u: dict) -> dict:
         "rating": round(float(rating), 1) if isinstance(rating, (int, float)) else None,
         "initials": "".join([p[0] for p in name.split()[:2]]).upper() or "K",
         "trip_count": int(u.get("trip_count") or 0),
+    }
+
+
+def _pending_trip_payload(trip: dict, customer: Optional[dict], driver_earnings: int, commission_rate: float) -> dict:
+    """Allowlist payload for a pre-acceptance ride offer (data minimisation).
+
+    A driver who has not accepted the trip must not receive the customer's
+    phone number, free-text passenger note, special-needs details beyond the
+    equipment capabilities the vehicle must have, the customer user_id, stop
+    addresses/coordinates, or any other trip-document field. Phone and note
+    become available after acceptance via GET /driver/current (which returns
+    customer_public incl. phone plus passenger_note for the assigned driver).
+    Only fields the driver app renders for an offer are included.
+    """
+    first_name = None
+    rating = None
+    initials = None
+    if customer:
+        full = (customer.get("fullName") or customer.get("full_name") or "").strip()
+        first_name = full.split()[0] if full else None
+        raw_rating = customer.get("rating")
+        rating = round(float(raw_rating), 1) if isinstance(raw_rating, (int, float)) else None
+        initials = "".join(p[0] for p in full.split()[:2]).upper() or None
+    return {
+        "trip_id": trip.get("trip_id"),
+        "status": trip.get("status"),
+        "vehicle_type": trip.get("vehicle_type"),
+        "pickup_address": trip.get("pickup_address"),
+        "pickup_lat": trip.get("pickup_lat"),
+        "pickup_lng": trip.get("pickup_lng"),
+        "dropoff_address": trip.get("dropoff_address"),
+        "dropoff_lat": trip.get("dropoff_lat"),
+        "dropoff_lng": trip.get("dropoff_lng"),
+        "distance_km": trip.get("distance_km"),
+        "duration_min": trip.get("duration_min"),
+        "price": trip.get("price"),
+        "driver_earnings": driver_earnings,
+        "commission_rate": commission_rate,
+        "payment_flow": trip.get("payment_flow"),
+        "payment_method": trip.get("payment_method"),
+        "payment_provider": trip.get("payment_provider"),
+        # Equipment requirement codes only (e.g. wheelchair, child_seat) —
+        # never the full special_needs list or any free text.
+        "required_capabilities": _required_driver_capabilities(trip.get("special_needs")),
+        "stops_count": len(trip.get("stops") or []),
+        "offer_km": trip.get("offer_km"),
+        "offer_expires_at": trip.get("offer_expires_at"),
+        "pickup_route": None,
+        "geometry": trip.get("geometry"),
+        "created_at": trip.get("created_at"),
+        "customer": (
+            {"name": first_name, "rating": rating, "initials": initials}
+            if customer else None
+        ),
     }
 
 
@@ -4683,25 +4881,26 @@ async def driver_pending(current=Depends(require_driver)):
             continue
         if not _driver_supports_special_needs(current, t.get("special_needs")):
             continue
-        t["id"] = str(t["_id"])
-        t.pop("_id", None)
         trip_commission = await _commission_for_trip(t)
-        t.pop("business_payment_method_id", None)
-        t.pop("business_billing", None)
         if t.get("commission_source") == "platform_default":
             trip_commission = float((own_fleet or {}).get("commission_rate", trip_commission))
-        t["driver_earnings"] = int(round((t.get("price") or 0) * (1 - trip_commission)))
-        t["commission_rate"] = trip_commission
-        t["pickup_route"] = None
+        driver_earnings = int(round((t.get("price") or 0) * (1 - trip_commission)))
         u = None
         if t.get("user_id"):
             try:
-                u = await db.users.find_one({"_id": ObjectId(t["user_id"])}, {"password_hash": 0})
+                u = await db.users.find_one(
+                    {"_id": ObjectId(t["user_id"])},
+                    {"fullName": 1, "full_name": 1, "rating": 1},
+                )
             except Exception:
                 u = None
-        t["customer"] = customer_public(u) if u else None
-        t["offer_expires_at"] = t.get("offer_expires_at") if t.get("offer_driver_id") == current["id"] else None
-        trips.append(t)
+        # Pre-acceptance data minimisation: explicit allowlist only. The raw
+        # trip document (user_id, passenger_note, special_needs, stops, ...)
+        # and customer phone never leave the server before acceptance.
+        offer = _pending_trip_payload(t, u, driver_earnings, trip_commission)
+        if t.get("offer_driver_id") != current["id"]:
+            offer["offer_expires_at"] = None
+        trips.append(offer)
 
     # Real driver -> pickup routing for the requests actually shown (kept to 3 for latency)
     if d_lat is not None and d_lng is not None:
@@ -5807,11 +6006,49 @@ class GoogleSessionRequest(BaseModel):
     session_id: str
 
 
+def _emergent_google_identity(data: dict, app_env: str) -> tuple[str, str, Optional[str]]:
+    """Validate Emergent session-data before it may mint a KJAPP session.
+
+    Phase-out policy (H10): this legacy Emergent-managed flow links accounts
+    by email, which is only safe with a verified email and a stable subject
+    id. Therefore:
+    - ``email_verified`` present but not truthy -> reject in every env.
+    - ``email_verified`` or subject id (``sub``/``id``) missing entirely ->
+      fail closed in production/staging; tolerated only in
+      development/test/local where no real accounts exist.
+    The endpoint additionally returns 410 in production once KJAPP's own
+    Google PKCE flow is configured, so the legacy path disappears entirely
+    instead of relying on Emergent's payload shape.
+    """
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=401, detail="Ugyldig Google-økt")
+    email = (data.get("email") or "").strip().lower()
+    if not email:
+        raise HTTPException(status_code=400, detail="Ingen e-post fra Google")
+    strict = app_env in ("production", "staging")
+    if "email_verified" in data and data.get("email_verified") is not None:
+        verified = data.get("email_verified") is True or str(data.get("email_verified")).strip().lower() in ("true", "1")
+        if not verified:
+            raise HTTPException(status_code=401, detail="Google-e-posten er ikke verifisert")
+    elif strict:
+        raise HTTPException(status_code=401, detail="Google-e-posten er ikke verifisert")
+    sub = data.get("sub") or data.get("id")
+    sub = str(sub).strip() if sub is not None and str(sub).strip() else None
+    if not sub and strict:
+        raise HTTPException(status_code=401, detail="Ugyldig Google-økt")
+    return email, (data.get("name") or email), sub
+
+
 @api.post("/auth/google/session")
 async def google_session(body: GoogleSessionRequest, request: Request, response: Response):
-    """Exchange Emergent session_id for our JWT token, linking to existing user by email or creating one."""
+    """Legacy Emergent-managed Google sign-in (being phased out, see
+    _emergent_google_identity). Prefer KJAPP's own Google PKCE flow
+    (/auth/google/web/code, /auth/google/native)."""
     if APP_ENV == "qa":
         raise HTTPException(status_code=503, detail="Google-innlogging krever QA-spesifikk OAuth-konfigurasjon.")
+    if APP_ENV == "production" and google_oauth_configured():
+        # Own PKCE flow is live: the email-linking legacy path is closed.
+        raise HTTPException(status_code=410, detail="Bruk Google-innlogging i appen på nytt.")
     await _enforce_rate_limit(request, "auth-google-session", 60, 900)
     async with httpx.AsyncClient(timeout=10.0) as client:
         r = await client.get(
@@ -5821,11 +6058,15 @@ async def google_session(body: GoogleSessionRequest, request: Request, response:
         if r.status_code != 200:
             raise HTTPException(status_code=401, detail="Ugyldig Google-økt")
         data = r.json()
-    email = (data.get("email") or "").strip().lower()
-    name = data.get("name") or email
-    if not email:
-        raise HTTPException(status_code=400, detail="Ingen e-post fra Google")
-    user = await db.users.find_one({"email": email})
+    email, name, emergent_sub = _emergent_google_identity(data, APP_ENV)
+    # Bind on the stable Emergent subject id when present. Stored separately
+    # from google_sub: an Emergent id is not necessarily the Google `sub`
+    # verified by our own PKCE flow, and mixing them would break that binding.
+    user = await db.users.find_one({"emergent_sub": emergent_sub}) if emergent_sub else None
+    if not user:
+        user = await db.users.find_one({"email": email})
+        if user and emergent_sub and user.get("emergent_sub") and user["emergent_sub"] != emergent_sub:
+            raise HTTPException(status_code=401, detail="Ugyldig Google-økt")
     if not user:
         result = await db.users.insert_one({
             "email": email,
@@ -5835,6 +6076,7 @@ async def google_session(body: GoogleSessionRequest, request: Request, response:
             "picture": data.get("picture"),
             "role": "user",
             "google_linked": True,
+            **({"emergent_sub": emergent_sub} if emergent_sub else {}),
             "created_at": datetime.now(timezone.utc).isoformat(),
         })
         uid = str(result.inserted_id)
@@ -5846,8 +6088,14 @@ async def google_session(body: GoogleSessionRequest, request: Request, response:
             raise HTTPException(status_code=401, detail="Ugyldig Google-økt")
         role = "user"
         driver_id = None
+        link_updates = {}
         if not user.get("google_linked"):
-            await db.users.update_one({"_id": user["_id"]}, {"$set": {"google_linked": True, "picture": data.get("picture")}})
+            link_updates.update({"google_linked": True, "picture": data.get("picture")})
+        if emergent_sub and not user.get("emergent_sub"):
+            link_updates["emergent_sub"] = emergent_sub
+        if link_updates:
+            await db.users.update_one({"_id": user["_id"]}, {"$set": link_updates})
+        email = user.get("email") or email
     if user and user.get("totp_enabled"):
         return {"twofa_required": True, "twofa_token": create_twofa_token(uid)}
     token = create_access_token(uid, email)
@@ -6099,7 +6347,7 @@ async def admin_list_fleets(current=Depends(require_admin)):
             f["owner_email"] = owner["email"] if owner else ""
         except Exception:
             f["owner_email"] = ""
-        fleets.append(f)
+        fleets.append(_sanitize_fleet(f))
     return {"fleets": fleets}
 
 
@@ -6126,7 +6374,7 @@ async def fleet_me(current=Depends(require_fleet_owner)):
     f = await db.fleets.find_one({"_id": ObjectId(fid)})
     if not f: raise HTTPException(404, "Fant ikke flåte")
     f["id"] = str(f["_id"]); f.pop("_id", None)
-    return f
+    return _sanitize_fleet(f)
 
 
 @api.get("/fleet/overview")
@@ -7077,21 +7325,26 @@ async def fleet_documents(current=Depends(require_fleet_owner)):
         vehicle_names[str(v["_id"])] = v.get("plate") or v.get("car") or "Kjøretøy"
 
     application = None
-    app_token = None
+    app_hash = None
     application_id = fleet.get("application_id")
     if application_id:
         try:
             application = await db.fleet_applications.find_one({"_id": ObjectId(application_id)})
         except Exception:
             application = None
-        app_token = (application or {}).get("upload_token")
+    if application:
+        app_hash = application.get("upload_token_hash") or (
+            _sha256_token(application["upload_token"]) if application.get("upload_token") else None)
 
     filters = []
     if driver_ids:
         filters.append({"scope": "driver-docs", "owner_user_id": {"$in": driver_ids}})
     filters.append({"scope": "fleet-vehicle-docs", "fleet_id": fid})
-    if app_token:
-        filters.append({"scope": "fleet-applications", "application_token": app_token})
+    if app_hash:
+        filters.append({"scope": "fleet-applications", "$or": [
+            {"application_token_hash": app_hash},
+            {"application_token": application.get("upload_token")},
+        ]})
 
     docs = []
     if filters:
@@ -8110,40 +8363,14 @@ def _invite_expired(invite: dict) -> bool:
 
 @api.post("/admin/driver-invites")
 async def create_driver_invite(body: DriverInviteRequest, request: Request, current=Depends(require_admin)):
+    # P1/H3: the former unreachable body stored plaintext tokens and built
+    # invite links from Origin/Referer headers. It is removed; invites are
+    # created per fleet (fleet_create_driver_invite / admin control center),
+    # store only a token hash, and link to the server-configured domain.
     raise HTTPException(
         status_code=410,
         detail="Sjåførinvitasjoner må opprettes fra en konkret løyvehaver/flåte med registrert kjøretøy",
     )
-    token = secrets.token_urlsafe(24)
-    doc = {
-        "token": token,
-        "car": body.car.strip(),
-        "plate": body.plate.strip().upper(),
-        "vehicle_type": body.vehicle_type,
-        "capabilities": list(dict.fromkeys(body.capabilities)),
-        "note": body.note or "",
-        "email": (body.email or "").strip().lower() or None,
-        "created_by": current["id"],
-        "created_at": datetime.now(timezone.utc).isoformat(),
-        "expires_at": (datetime.now(timezone.utc) + timedelta(days=14)).isoformat(),
-        "used": False,
-        "email_sent": False,
-    }
-    await db.driver_invites.insert_one(doc)
-    if body.email:
-        origin = str(request.base_url).rstrip("/").replace("/api", "")
-        frontend = request.headers.get("origin") or request.headers.get("referer", "").split("/api")[0] or origin
-        invite_url = f"{frontend.rstrip('/')}/driver-signup/{token}"
-        ok = send_email(
-            body.email,
-            "SNAR: Invitasjon fra din løyvehaver",
-            email_driver_invite_html(body.car, body.plate, invite_url, body.note or ""),
-        )
-        if ok:
-            await db.driver_invites.update_one({"token": token}, {"$set": {"email_sent": True}})
-            doc["email_sent"] = True
-    doc.pop("_id", None)
-    return doc
 
 
 @api.get("/admin/driver-invites")
@@ -8152,20 +8379,16 @@ async def list_driver_invites(current=Depends(require_admin)):
     async for i in db.driver_invites.find({}).sort("created_at", -1).limit(100):
         i["id"] = str(i["_id"])
         i.pop("_id", None)
-        out.append(i)
+        out.append(_driver_invite_result(i))
     return {"invites": out}
 
 
-@api.get("/driver-invites/{token}")
-async def get_driver_invite(token: str):
-    inv = await db.driver_invites.find_one({"token": token})
-    if not inv:
-        raise HTTPException(status_code=404, detail="Invitasjon ikke funnet")
+async def _validate_driver_invite_doc(inv: dict):
+    """Fleet/vehicle checks shared by public lookup and fleet resend."""
     if inv.get("used"):
         raise HTTPException(status_code=410, detail="Invitasjon allerede brukt")
     if _invite_expired(inv):
         raise HTTPException(status_code=410, detail="Invitasjon utløpt")
-
     fleet_id = inv.get("fleet_id")
     if not fleet_id:
         raise HTTPException(status_code=409, detail="Invitasjonen mangler løyvehaver")
@@ -8175,7 +8398,6 @@ async def get_driver_invite(token: str):
         fleet = None
     if not fleet or fleet.get("active") is False:
         raise HTTPException(status_code=409, detail="Løyvehaveren er ikke aktiv")
-
     vehicle = None
     if inv.get("vehicle_id"):
         try:
@@ -8196,9 +8418,16 @@ async def get_driver_invite(token: str):
         raise HTTPException(status_code=409, detail="Den tildelte bilen er parkert")
     if vehicle.get("assigned_driver_id") and inv.get("vehicle_access_mode", "assigned") == "assigned":
         raise HTTPException(status_code=409, detail="Den tildelte bilen brukes allerede av en annen sjåfør")
+    return fleet, vehicle
 
+
+@api.get("/driver-invites/{token}")
+async def get_driver_invite(token: str):
+    inv = await _find_by_token(db.driver_invites, "token_hash", "token", token)
+    if not inv:
+        raise HTTPException(status_code=404, detail="Invitasjon ikke funnet")
+    fleet, vehicle = await _validate_driver_invite_doc(inv)
     return {
-        "token": inv["token"],
         "email": inv.get("email"),
         "expires_at": inv.get("expires_at"),
         "vehicle_id": str(vehicle["_id"]),
@@ -8216,10 +8445,10 @@ async def get_driver_invite(token: str):
 @api.post("/driver-invites/accept")
 async def accept_driver_invite(body: DriverSignupRequest, request: Request, response: Response):
     await _enforce_rate_limit(request, "driver-invite-accept", 30, 3600)
-    inv = await db.driver_invites.find_one({"token": body.token})
+    inv = await _find_by_token(db.driver_invites, "token_hash", "token", body.token)
     if not inv or inv.get("used") or _invite_expired(inv):
         raise HTTPException(status_code=410, detail="Invitasjon ugyldig")
-    await get_driver_invite(body.token)
+    await _validate_driver_invite_doc(inv)
     if not body.fullName.strip() or not body.phone.strip():
         raise HTTPException(400, "Fyll ut navn og mobilnummer")
     email = body.email.strip().lower()
@@ -8243,7 +8472,7 @@ async def accept_driver_invite(body: DriverSignupRequest, request: Request, resp
         raise HTTPException(status_code=400, detail="Hvert dokument må lastes opp separat")
     verified_uploads = {}
     async for uploaded in db.uploaded_files.find({
-        "invite_token": body.token,
+        **_token_match_filter("invite_token_hash", "invite_token", body.token),
         "storage_path": {"$in": list(expected_uploads)},
         "scope": "driver-docs",
         "owner_user_id": None,
@@ -8310,35 +8539,87 @@ async def accept_driver_invite(body: DriverSignupRequest, request: Request, resp
         "documents_uploaded_at": datetime.now(timezone.utc).isoformat(),
     }
     doc["fleet_id"] = fleet_id
-    result = await db.users.insert_one(doc)
-    uid = str(result.inserted_id)
-
-    # Vehicle assignment is atomic. If another request won the vehicle between validation
-    # and signup, roll back the newly created driver rather than leaving contradictory data.
-    assigned = None
-    if inv.get("vehicle_access_mode", "assigned") == "assigned":
-        assigned = await db.fleet_vehicles.update_one(
-            {
-                "_id": vehicle["_id"],
-                "fleet_id": fleet_id,
-                "active": {"$ne": False},
-                "assigned_driver_id": {"$in": [None, ""]},
-            },
-            {"$set": {
-                "assigned_driver_id": uid,
-                "assigned_driver_name": body.fullName,
-                "updated_at": datetime.now(timezone.utc).isoformat(),
-            }},
-        )
-    if assigned is not None and assigned.modified_count != 1:
-        await db.users.delete_one({"_id": result.inserted_id})
-        raise HTTPException(status_code=409, detail="Bilen ble tildelt en annen sjåfør. Be løyvehaver sende en ny invitasjon")
-    # Reassign uploaded docs to this driver's owner_user_id (they were uploaded before user existed)
-    await db.uploaded_files.update_many(
-        {"invite_token": body.token, "storage_path": {"$in": list(expected_uploads)}},
-        {"$set": {"owner_user_id": uid, "scope": "driver-docs"}},
+    # P1/H3: claim the invite atomically (used:false, no live claim) before
+    # creating the user, so two concurrent accepts cannot both redeem one
+    # invitation. The claim expires so a crashed request cannot brick the
+    # invite; it is released on any failure before the invite is marked used.
+    claim_id = uuid.uuid4().hex
+    claim_now = datetime.now(timezone.utc)
+    claimed = await db.driver_invites.find_one_and_update(
+        {"_id": inv["_id"], "used": False, "$or": [
+            {"claim_id": {"$exists": False}},
+            {"claim_id": None},
+            {"claim_expires_at": {"$lt": claim_now}},
+        ]},
+        {"$set": {"claim_id": claim_id, "claim_expires_at": claim_now + timedelta(minutes=5),
+                  "token_hash": _sha256_token(body.token)},
+         "$unset": {"token": ""}},
+        return_document=ReturnDocument.AFTER,
     )
-    await db.driver_invites.update_one({"token": body.token}, {"$set": {"used": True, "used_by": uid, "used_at": datetime.now(timezone.utc).isoformat()}})
+    if not claimed:
+        raise HTTPException(status_code=410, detail="Invitasjon ugyldig")
+    result = None
+    uid = None
+    assigned_vehicle = False
+    try:
+        result = await db.users.insert_one(doc)
+        uid = str(result.inserted_id)
+        # Vehicle assignment is atomic. If another request won the vehicle
+        # between validation and signup, roll back the new driver rather
+        # than leaving contradictory data.
+        if inv.get("vehicle_access_mode", "assigned") == "assigned":
+            assigned = await db.fleet_vehicles.update_one(
+                {
+                    "_id": vehicle["_id"],
+                    "fleet_id": fleet_id,
+                    "active": {"$ne": False},
+                    "assigned_driver_id": {"$in": [None, ""]},
+                },
+                {"$set": {
+                    "assigned_driver_id": uid,
+                    "assigned_driver_name": body.fullName,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }},
+            )
+            if assigned.modified_count != 1:
+                raise HTTPException(status_code=409, detail="Bilen ble tildelt en annen sjåfør. Be løyvehaver sende en ny invitasjon")
+            assigned_vehicle = True
+        # Reassign uploaded docs to this driver (uploaded before user existed);
+        # migrate any legacy plaintext invite_token on them to the hash.
+        await db.uploaded_files.update_many(
+            {**_token_match_filter("invite_token_hash", "invite_token", body.token),
+             "storage_path": {"$in": list(expected_uploads)}},
+            {"$set": {"owner_user_id": uid, "scope": "driver-docs",
+                      "invite_token_hash": _sha256_token(body.token)},
+             "$unset": {"invite_token": ""}},
+        )
+        used = await db.driver_invites.update_one(
+            {"_id": inv["_id"], "claim_id": claim_id, "used": False},
+            {"$set": {"used": True, "used_by": uid,
+                      "used_at": datetime.now(timezone.utc).isoformat()},
+             "$unset": {"token": "", "claim_id": "", "claim_expires_at": ""}},
+        )
+        if used.modified_count != 1:
+            raise HTTPException(status_code=409, detail="Invitasjonen ble brukt samtidig. Logg inn eller be om en ny invitasjon")
+    except Exception:
+        # Roll back everything this request created and release the claim so
+        # the invitee can retry with the same link.
+        if assigned_vehicle and uid:
+            await db.fleet_vehicles.update_one(
+                {"_id": vehicle["_id"], "assigned_driver_id": uid},
+                {"$unset": {"assigned_driver_id": "", "assigned_driver_name": ""}},
+            )
+        if result is not None:
+            await db.users.delete_one({"_id": result.inserted_id})
+            await db.uploaded_files.update_many(
+                {"storage_path": {"$in": list(expected_uploads)}, "owner_user_id": uid},
+                {"$set": {"owner_user_id": None}},
+            )
+        await db.driver_invites.update_one(
+            {"_id": inv["_id"], "claim_id": claim_id, "used": False},
+            {"$unset": {"claim_id": "", "claim_expires_at": ""}},
+        )
+        raise
     confirmation_status = await queue_confirmation(db, "driver", uid, email, body.fullName)
     token = create_access_token(uid, email)
     set_auth_cookie(response, token)
@@ -8358,11 +8639,11 @@ async def upload_driver_doc(request: Request, file: UploadFile = File(...), invi
         raise HTTPException(status_code=400, detail="Ugyldig dokumenttype")
     if doc_type == "profile_photo" and file.content_type not in ("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"):
         raise HTTPException(status_code=415, detail="Profilbildet må være et bilde")
-    inv = await db.driver_invites.find_one({"token": invite_token})
+    inv = await _find_by_token(db.driver_invites, "token_hash", "token", invite_token)
     if not inv or inv.get("used") or _invite_expired(inv):
         raise HTTPException(status_code=403, detail="Ugyldig invitasjon")
     data = await _read_uploaded_file(file)
-    path = _mk_upload_path("driver-docs", f"invite-{invite_token[:12]}", file.filename or "file", file.content_type)
+    path = _mk_upload_path("driver-docs", f"invite-{str(inv['_id'])}", file.filename or "file", file.content_type)
     result = await put_stored_document(path, data, file.content_type)
     doc = {
         "id": str(uuid.uuid4()),
@@ -8373,12 +8654,13 @@ async def upload_driver_doc(request: Request, file: UploadFile = File(...), invi
         "owner_user_id": None,  # set after driver signup completes
         "scope": "driver-docs",
         "doc_type": doc_type,
-        "invite_token": invite_token,
+        "invite_token_hash": _sha256_token(invite_token),
         "is_deleted": False,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.uploaded_files.insert_one(doc)
     doc.pop("_id", None)
+    doc.pop("invite_token_hash", None)
     return doc
 
 
@@ -8708,7 +8990,7 @@ async def send_trip_receipts(trip_id: str):
     end_note = "<p>Turen ble avsluttet manuelt før bekreftet destinasjon. Avtalt turpris er beholdt.</p>" if receipt.get("ended_early") else ""
     business = receipt.get("business_billing") or {}
     business_line = (
-        f"<p>Jobbtur · {html_escape.escape(business['company_name'])} · Org.nr. {html_escape.escape(business['organisation_number'])}</p>"
+        f"<p>Jobbtur · {html_escape.escape(str(business['company_name']))} · Org.nr. {html_escape.escape(str(business['organisation_number']))}</p>"
         if business.get("company_name") and business.get("organisation_number") else ""
     )
 
@@ -8765,9 +9047,9 @@ async def send_trip_receipts(trip_id: str):
         "customer",
         (passenger or {}).get("email"),
         f"SNAR-kvittering · {price} kr",
-        f"<h2>Takk for turen</h2><p>Kvittering: {receipt.get('receipt_number')}</p>"
+        f"<h2>Takk for turen</h2><p>Kvittering: {html_escape.escape(str(receipt.get('receipt_number') or ''))}</p>"
         f"<p>Avtalt rute: {route}</p>{end_note}{business_line}<p><strong>Total: {price} kr</strong></p>"
-        f"<p>Betalt: {paid_at}</p><p>Tur-ID: {trip_id}</p>",
+        f"<p>Betalt: {html_escape.escape(str(paid_at))}</p><p>Tur-ID: {html_escape.escape(str(trip_id))}</p>",
     )
     if customer_sent_at:
         await db.trips.update_one(
@@ -8779,10 +9061,10 @@ async def send_trip_receipts(trip_id: str):
         "driver",
         (driver or {}).get("email"),
         f"SNAR sjåførkvittering · {driver_net} kr",
-        f"<h2>Tur fullført og betalt</h2><p>Kvittering: {receipt.get('receipt_number')}</p>"
+        f"<h2>Tur fullført og betalt</h2><p>Kvittering: {html_escape.escape(str(receipt.get('receipt_number') or ''))}</p>"
         f"<p>Avtalt rute: {route}</p>{end_note}<p>Turpris: {price} kr</p>"
         f"<p>SNAR serviceavgift: {fee} kr ({round(commission*100, 2)}%)</p>"
-        f"<p><strong>Til sjåfør/flåte: {driver_net} kr</strong></p><p>Tur-ID: {trip_id}</p>",
+        f"<p><strong>Til sjåfør/flåte: {driver_net} kr</strong></p><p>Tur-ID: {html_escape.escape(str(trip_id))}</p>",
     )
     if driver_sent_at:
         await db.trips.update_one(
@@ -9330,64 +9612,236 @@ async def stripe_webhook(request: Request):
 # ============================================================
 # GDPR endpoints
 # ============================================================
+# Keys that must never appear in an export, at any nesting level.
+_GDPR_DROP_KEYS = frozenset({
+    "password_hash", "password", "totp_secret", "totp_secret_pending",
+    "totp_backup_codes", "client_secret", "stripe_client_secret",
+    "secret", "api_key", "access_token", "refresh_token", "invite_token",
+    "token_hash", "waiting_policy_token",
+})
+# Keys whose presence is exported but whose value is masked (push endpoints
+# and device tokens are bearer-like identifiers, not user content).
+_GDPR_MASK_KEYS = frozenset({"token", "endpoint", "p256dh", "auth"})
+
+
+def _gdpr_strip(value):
+    """Recursively remove secrets and mask bearer-like values for export."""
+    if isinstance(value, dict):
+        out = {}
+        for key, item in value.items():
+            if key in _GDPR_DROP_KEYS or key.endswith("_secret"):
+                continue
+            out[key] = "[maskert]" if key in _GDPR_MASK_KEYS and item else _gdpr_strip(item)
+        return out
+    if isinstance(value, list):
+        return [_gdpr_strip(item) for item in value]
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return value
+
+
+async def _gdpr_collect(cursor) -> list:
+    docs = []
+    async for doc in cursor:
+        doc = dict(doc)
+        if doc.get("_id") is not None:
+            doc["id"] = str(doc.pop("_id"))
+        docs.append(_gdpr_strip(doc))
+    return docs
+
+
 @api.get("/gdpr/export")
 async def gdpr_export(current=Depends(get_current_user)):
-    """Return all data we hold on this user (GDPR right of access)."""
+    """Return all data we hold on this user (GDPR right of access).
+
+    Secrets (password/TOTP/client secrets) are stripped everywhere and push
+    token values are masked via _gdpr_strip.
+    """
     uid = current["id"]
     raw_user = await db.users.find_one({"_id": ObjectId(uid)})
-    user = user_public(raw_user) if raw_user else None
-    trips = []
-    async for t in db.trips.find({"user_id": uid}).sort("created_at", -1):
-        t["id"] = str(t["_id"]); t.pop("_id", None); trips.append(t)
-    messages = []
-    async for m in db.chat_messages.find({"user_id": uid}).sort("created_at", 1):
-        m["id"] = str(m["_id"]); m.pop("_id", None); messages.append(m)
-    payments = []
-    async for p in db.payment_transactions.find({"user_id": uid}):
-        p["id"] = str(p["_id"]); p.pop("_id", None); payments.append(p)
+    email = (raw_user or {}).get("email")
     return {
         "exported_at": datetime.now(timezone.utc).isoformat(),
-        "user": user,
-        "trips": trips,
-        "ai_messages": messages,
-        "payments": [{k: v for k, v in p.items() if k not in ("client_secret", "stripe_client_secret")} for p in payments],
+        "user": _gdpr_strip(user_public(raw_user)) if raw_user else None,
+        "trips": await _gdpr_collect(db.trips.find({"user_id": uid}).sort("created_at", -1)),
+        "driver_trips": await _gdpr_collect(
+            db.trips.find({"$or": [{"driver_id": uid}, {"driver_user_id": uid}]}).sort("created_at", -1)
+        ),
+        "ai_messages": await _gdpr_collect(db.chat_messages.find({"user_id": uid}).sort("created_at", 1)),
+        "trip_messages": await _gdpr_collect(db.trip_messages.find({"from_user_id": uid}).sort("created_at", 1)),
+        "user_places": await _gdpr_collect(db.user_places.find({"user_id": uid})),
+        "payment_methods": await _gdpr_collect(db.payment_methods.find({"user_id": uid})),
+        "payments": await _gdpr_collect(db.payment_transactions.find({"user_id": uid})),
+        "settings": await _gdpr_collect(db.settings.find({"user_id": uid})),
+        "push_subscriptions": await _gdpr_collect(db.push_subscriptions.find({"user_id": uid})),
+        "native_push_tokens": await _gdpr_collect(db.native_push_tokens.find({"user_id": uid})),
+        "uploaded_files": await _gdpr_collect(db.uploaded_files.find({"owner_user_id": uid})),
+        "safety_events": await _gdpr_collect(db.safety_events.find({"user_id": uid}).sort("created_at", -1)),
+        "support_tickets": await _gdpr_collect(db.support_tickets.find(
+            {"$or": [{"created_by": uid}] + ([{"created_by_email": email}] if email else [])}
+        ).sort("created_at", -1)),
         "customer_photo": await export_customer_photo(db, uid),
         "student_verification": await export_student_verification(db, uid),
     }
 
 
+class GdprDeleteRequest(BaseModel):
+    """Re-authentication for account erasure.
+
+    Contract: ``confirmation`` must be the typed word "SLETT", plus one
+    fresh factor — the account password, or a session minted by a login
+    within the last 15 minutes (covers Google/Apple/OTP accounts whose
+    stored password_hash is a random, unknown value). If 2FA is enabled a
+    valid ``totp_code`` is additionally required. Clients should prompt
+    for password/TOTP, or ask the user to log in again and retry.
+    """
+    password: Optional[str] = Field(default=None, max_length=256)
+    totp_code: Optional[str] = Field(default=None, max_length=32)
+    confirmation: Optional[str] = Field(default=None, max_length=32)
+
+
+GDPR_REAUTH_FRESH_SECONDS = 15 * 60
+
+
+def _gdpr_reauth_error(user: dict, body: GdprDeleteRequest, token_iat, now_ts: Optional[float] = None) -> Optional[str]:
+    """Return an error detail if re-authentication fails, else None."""
+    if (body.confirmation or "").strip().upper() != "SLETT":
+        return "Bekreft slettingen ved å skrive SLETT."
+    if user.get("totp_enabled"):
+        if not _verify_totp(user.get("totp_secret", ""), body.totp_code or ""):
+            return "Ugyldig engangskode. Prøv igjen."
+    if body.password:
+        if user.get("password_hash") and verify_password(body.password, user["password_hash"]):
+            return None
+        return "Feil passord."
+    # No password supplied: accept only a freshly authenticated session.
+    # Tokens are minted exclusively at login / 2FA completion / password
+    # change, so a recent iat proves recent credential use — this is the
+    # re-auth path for social/OTP accounts with no known password.
+    now = now_ts if now_ts is not None else datetime.now(timezone.utc).timestamp()
+    if isinstance(token_iat, (int, float)) and 0 <= now - float(token_iat) <= GDPR_REAUTH_FRESH_SECONDS:
+        return None
+    return "Bekreft med passord, eller logg inn på nytt og prøv igjen innen 15 minutter."
+
+
+# Trip fields removed on erasure (both customer and driver trips); price,
+# payment, status, timestamps and receipt references are kept for accounting.
+_GDPR_TRIP_UNSET = {
+    "pickup_lat": "", "pickup_lng": "", "dropoff_lat": "", "dropoff_lng": "",
+    "stops": "", "passenger_note": "", "special_needs": "", "geometry": "",
+    "driver_lat": "", "driver_lng": "", "driver_start_lat": "", "driver_start_lng": "",
+    "driver_pickup_geometry": "", "pickup_call_requested": "",
+}
+
+
 @api.delete("/gdpr/delete")
-async def gdpr_delete(current=Depends(get_current_user), response: Response = None):
-    """Permanent account deletion (GDPR right to erasure)."""
+async def gdpr_delete(body: GdprDeleteRequest, request: Request, current=Depends(get_current_user), response: Response = None):
+    """Permanent account deletion (GDPR right to erasure). Requires re-auth
+    in the request body — see GdprDeleteRequest."""
     uid = current["id"]
     # SECURITY (SEC-003): privileged/business accounts must not be self-deletable via the GDPR
     # erasure endpoint — they require a dedicated offboarding path. Regular users and drivers keep
     # their right to erasure.
     if current.get("role") in ("admin", "superadmin", "fleet_owner"):
         raise HTTPException(status_code=400, detail="Denne kontotypen kan ikke slettes her. Kontakt support@kjappapp.no.")
-    # Anonymize trips (keep for accounting/tax compliance in Norway) — replace user id
+    # Rate-limit before re-auth so password/TOTP guessing is throttled.
+    await _enforce_rate_limit(request, "gdpr-delete", 5, 3600)
+    await _enforce_rate_limit(request, "gdpr-delete-user", 5, 3600, subject=f"user:{uid}")
+    raw_user = await db.users.find_one({"_id": ObjectId(uid)})
+    if not raw_user:
+        raise HTTPException(status_code=404, detail="Bruker ikke funnet")
+    token_iat = None
+    token = _auth_token_from_request(request)
+    if token:
+        try:
+            token_iat = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM]).get("iat")
+        except Exception:
+            token_iat = None
+    error = await asyncio.to_thread(_gdpr_reauth_error, raw_user, body, token_iat)
+    if error:
+        raise HTTPException(status_code=401, detail=error)
+    active = await db.trips.find_one(
+        {"$or": [{"user_id": uid}, {"driver_id": uid}],
+         "status": {"$in": ["payment_authorizing", "searching", "booking", *ACTIVE_TRIP_STATUSES]}},
+        {"trip_id": 1},
+    )
+    if active:
+        raise HTTPException(status_code=409, detail="Fullfør eller avbryt den aktive turen før du sletter kontoen.")
+
     anon_id = f"deleted_{uuid.uuid4().hex[:12]}"
-    await db.trips.update_many({"user_id": uid}, {"$set": {"user_id": anon_id, "pickup_address": "[slettet]", "dropoff_address": "[slettet]"}})
+    now_iso = datetime.now(timezone.utc).isoformat()
+    # Trips are kept for accounting/tax compliance, stripped of identity,
+    # coordinates, stops and notes. Addresses are scrubbed where the
+    # deleting user is the customer; on driver trips the address belongs to
+    # the (remaining) customer's receipt, so only coordinates/notes go.
+    await db.trips.update_many(
+        {"user_id": uid},
+        {"$set": {"user_id": anon_id, "pickup_address": "[slettet]", "dropoff_address": "[slettet]"},
+         "$unset": _GDPR_TRIP_UNSET},
+    )
+    await db.trips.update_many(
+        {"$or": [{"driver_id": uid}, {"driver_user_id": uid}]},
+        {"$set": {"driver_id": anon_id, "driver_user_id": anon_id, "driver": None},
+         "$unset": _GDPR_TRIP_UNSET},
+    )
     await db.receipt_ledger.update_many(
         {"user_id": uid},
-        {"$set": {
-            "user_id": anon_id,
-            "customer_name": "[slettet]",
-            "customer_email": None,
-        }},
+        {"$set": {"user_id": anon_id, "customer_name": "[slettet]",
+                  "customer_email": None, "customer_phone": None}},
     )
-    # Delete personal data
+    await db.payment_transactions.update_many(
+        {"user_id": uid},
+        {"$set": {"user_id": anon_id},
+         "$unset": {"customer_email": "", "customer_name": "", "client_secret": ""}},
+    )
+    # Uploaded files (incl. driver documents): mark deleted, then remove the
+    # stored bytes best-effort so a storage outage cannot block erasure.
+    storage_paths = []
+    async for doc in db.uploaded_files.find({"owner_user_id": uid}, {"storage_path": 1}):
+        if doc.get("storage_path"):
+            storage_paths.append(doc["storage_path"])
+    await db.uploaded_files.update_many(
+        {"owner_user_id": uid},
+        {"$set": {"is_deleted": True, "deleted_at": now_iso, "owner_user_id": anon_id}},
+    )
+    for path in storage_paths:
+        try:
+            await delete_stored_document(path)
+        except Exception:
+            logging.warning("GDPR erasure: stored document delete failed")
+    # Safety/support records are anonymised, not deleted: kind/status/trip
+    # linkage may be needed for incident follow-up, identity/contact/note go.
+    await db.safety_events.update_many(
+        {"user_id": uid},
+        {"$set": {"user_id": anon_id, "name": "[slettet]", "phone": None, "email": None,
+                  "lat": None, "lng": None, "driver_lat": None, "driver_lng": None, "note": None}},
+    )
+    support_filter = {"$or": [{"created_by": uid}] +
+                      ([{"created_by_email": raw_user["email"]}] if raw_user.get("email") else [])}
+    await db.support_tickets.update_many(
+        support_filter,
+        {"$set": {"created_by": anon_id, "created_by_email": None, "contact_email": None,
+                  "contact_name": None, "contact": None, "name": "[slettet]",
+                  "body": "[slettet]", "message": "[slettet]"}},
+    )
+    # Delete personal data outright.
     await delete_customer_photo(db, uid)
     await erase_student_verification(db, uid)
     await db.chat_messages.delete_many({"user_id": uid})
     await db.trip_messages.update_many(
         {"from_user_id": uid},
-        {"$set": {"from_user_id": anon_id, "from_name": "[slettet]"}}
+        {"$set": {"from_user_id": anon_id, "from_name": "[slettet]", "text": "[slettet]"}},
     )
+    await db.user_places.delete_many({"user_id": uid})
     await db.payment_methods.delete_many({"user_id": uid})
     await db.settings.delete_many({"user_id": uid})
     await db.push_subscriptions.delete_many({"user_id": uid})
     await db.native_push_tokens.delete_many({"user_id": uid})
+    await db.driver_declines.delete_many({"driver_id": uid})
+    await db.trip_share_tokens.delete_many({"created_by": uid})
+    # Driver state: release any vehicle claim before the account disappears
+    # (online flag / last position live on the user document deleted below).
+    await release_vehicle(db, uid)
     await db.users.delete_one({"_id": ObjectId(uid)})
     if response is not None:
         response.delete_cookie("access_token", path="/")
@@ -9668,14 +10122,48 @@ _EXT_FROM_MIME = {
 }
 
 
+_HEIF_BRANDS = {b"heic", b"heix", b"hevc", b"heim", b"heis", b"hevm", b"hevs",
+                b"mif1", b"mif2", b"msf1", b"heif", b"avif"}
+
+
+def _magic_matches_mime(data: bytes, content_type: str) -> bool:
+    """P1/H7: verify file signature against the declared MIME type."""
+    if content_type == "image/jpeg":
+        return data[:3] == b"\xff\xd8\xff"
+    if content_type == "image/png":
+        return data[:8] == b"\x89PNG\r\n\x1a\n"
+    if content_type == "image/webp":
+        return len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    if content_type in ("image/heic", "image/heif"):
+        # ISO-BMFF: size(4) + "ftyp" + major brand. HEIC/HEIF share the
+        # container, so either declared type accepts the HEIF brand family.
+        return len(data) >= 12 and data[4:8] == b"ftyp" and data[8:12] in _HEIF_BRANDS
+    if content_type == "application/pdf":
+        return data[:5] == b"%PDF-"
+    return False
+
+
 async def _read_uploaded_file(file: UploadFile) -> bytes:
-    if file.content_type not in ALLOWED_UPLOAD_MIME:
+    declared = str(file.content_type or "").split(";")[0].strip().lower()
+    if declared not in ALLOWED_UPLOAD_MIME:
         raise HTTPException(status_code=415, detail=f"Filtype ikke støttet: {file.content_type}. Godkjent: bilde eller PDF.")
-    data = await file.read()
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="Filen er større enn 8 MB")
+    # Stream in chunks and abort as soon as the limit is exceeded, instead
+    # of buffering an unbounded upload before checking its size.
+    chunks = []
+    total = 0
+    while True:
+        chunk = await file.read(64 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Filen er større enn 8 MB")
+        chunks.append(chunk)
+    data = b"".join(chunks)
     if not data:
         raise HTTPException(status_code=400, detail="Tom fil")
+    if not _magic_matches_mime(data, declared):
+        raise HTTPException(status_code=415, detail="Filinnholdet samsvarer ikke med oppgitt filtype")
     return data
 
 
@@ -10119,11 +10607,11 @@ async def upload_auth(file: UploadFile = File(...), scope: str = Form("misc"), c
 async def upload_public(request: Request, file: UploadFile = File(...), application_token: str = Form(...)):
     """Public upload — only accepted with a valid fleet application token."""
     await _enforce_rate_limit(request, "fleet-public-upload", 120, 3600)
-    app_doc = await db.fleet_applications.find_one({"upload_token": application_token})
+    app_doc = await _find_by_token(db.fleet_applications, "upload_token_hash", "upload_token", application_token)
     if not app_doc or app_doc.get("status") not in (None, "draft"):
         raise HTTPException(status_code=403, detail="Ugyldig eller lukket søknad")
     data = await _read_uploaded_file(file)
-    path = _mk_upload_path("fleet-applications", application_token, file.filename or "file", file.content_type)
+    path = _mk_upload_path("fleet-applications", str(app_doc["_id"]), file.filename or "file", file.content_type)
     result = await put_stored_document(path, data, file.content_type)
     doc = {
         "id": str(uuid.uuid4()),
@@ -10133,12 +10621,13 @@ async def upload_public(request: Request, file: UploadFile = File(...), applicat
         "size": result.get("size") or len(data),
         "owner_user_id": None,
         "scope": "fleet-applications",
-        "application_token": application_token,
+        "application_token_hash": _sha256_token(application_token),
         "is_deleted": False,
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     await db.uploaded_files.insert_one(doc)
     doc.pop("_id", None)
+    doc.pop("application_token_hash", None)
     return doc
 
 
@@ -10163,8 +10652,13 @@ async def download_file(path: str, current=Depends(get_current_user)):
             app_doc = await db.fleet_applications.find_one({"_id": ObjectId((fleet_doc or {}).get("application_id"))}) if (fleet_doc or {}).get("application_id") else None
         except Exception:
             app_doc = None
-        if app_doc and rec.get("application_token") == app_doc.get("upload_token"):
-            allowed = True
+        if app_doc:
+            app_hash = app_doc.get("upload_token_hash") or (
+                _sha256_token(app_doc["upload_token"]) if app_doc.get("upload_token") else None)
+            if app_hash and (rec.get("application_token_hash") == app_hash
+                             or (rec.get("application_token")
+                                 and _sha256_token(rec["application_token"]) == app_hash)):
+                allowed = True
     elif rec.get("scope") == "fleet-vehicle-docs":
         if role in ("admin", "superadmin"):
             allowed = True
@@ -10189,7 +10683,19 @@ async def download_file(path: str, current=Depends(get_current_user)):
     if not allowed:
         raise HTTPException(status_code=403, detail="Ingen tilgang til denne filen")
     data, ct = await get_stored_document(path)
-    return FastResponse(content=data, media_type=rec.get("content_type") or ct)
+    # P1/H7: serve only a validated content type, always as an attachment
+    # with nosniff, so uploaded content can never execute/render inline
+    # in this origin. Filename is reduced to a safe basename.
+    validated_ct = str(rec.get("content_type") or "").split(";")[0].strip().lower()
+    if validated_ct not in ALLOWED_UPLOAD_MIME:
+        validated_ct = str(ct or "").split(";")[0].strip().lower()
+    if validated_ct not in ALLOWED_UPLOAD_MIME:
+        validated_ct = "application/octet-stream"
+    filename = re.sub(r"[^A-Za-z0-9._-]", "_", str(rec.get("original_filename") or "file").rsplit("/", 1)[-1]) or "file"
+    return FastResponse(content=data, media_type=validated_ct, headers={
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        "X-Content-Type-Options": "nosniff",
+    })
 
 
 # ============================================================
@@ -10210,12 +10716,16 @@ def normalize_org_number(value: str) -> str:
     return number
 
 
-async def _ensure_no_duplicate_fleet_application(org_number: str, exclude_token: Optional[str] = None):
+async def _ensure_no_duplicate_fleet_application(org_number: str, exclude_token: Optional[str] = None, exclude_id=None):
     # Match older formatted identifiers without changing existing records.
     pattern = r"^\s*" + r"[\s.]*".join(org_number) + r"\s*$"
     query = {"org_number": {"$regex": pattern}, "status": {"$in": FLEET_APPLICATION_OPEN_STATUSES + ["approved"]}}
-    if exclude_token:
-        query["upload_token"] = {"$ne": exclude_token}
+    if exclude_id is not None:
+        query["_id"] = {"$ne": exclude_id}
+    elif exclude_token:
+        # Legacy callers: exclude by hash or legacy plaintext.
+        query["$nor"] = [{"upload_token_hash": _sha256_token(exclude_token)},
+                         {"upload_token": exclude_token}]
     if (await db.fleet_applications.find_one(query)
             or await db.fleets.find_one({"org_number": {"$regex": pattern}})):
         raise HTTPException(409, "Virksomheten har allerede en søknad eller er registrert. Kontakt SNAR.")
@@ -10245,15 +10755,29 @@ class FleetApplicationDecisionRequest(BaseModel):
     commission_rate: Optional[float] = Field(default=None, ge=0, le=0.50)
 
 
-async def _validate_fleet_application_uploads(upload_token: str, documents: dict):
+async def _validate_fleet_application_uploads(upload_token: str = None, documents: dict = None,
+                                              application_token_hash: str = None):
+    """Each document must have been uploaded against this application.
+    Matches the stored hash, tolerating (and migrating) legacy plaintext
+    application_token values on uploaded_files."""
+    token_hash = application_token_hash or (_sha256_token(upload_token) if upload_token else None)
     for doc_type in ("firmaattest", "loyvebevis", "vognkort", "forsikring", "bank"):
         path = str((documents.get(doc_type) or {}).get("path") or "")
         uploaded = await db.uploaded_files.find_one({
-            "storage_path": path, "application_token": upload_token,
+            "storage_path": path,
+            "$or": [{"application_token_hash": token_hash},
+                    {"application_token": upload_token}] if upload_token else
+                   [{"application_token_hash": token_hash}],
             "scope": "fleet-applications", "is_deleted": {"$ne": True},
         })
         if not uploaded:
             raise HTTPException(400, f"Dokumentet {doc_type} må lastes opp til denne søknaden")
+        if uploaded.get("application_token"):
+            await db.uploaded_files.update_one(
+                {"_id": uploaded["_id"]},
+                {"$set": {"application_token_hash": token_hash},
+                 "$unset": {"application_token": ""}},
+            )
 
 
 @api.post("/fleet-applications/draft")
@@ -10271,7 +10795,7 @@ async def create_fleet_application_draft(body: FleetApplicationDraftRequest, req
     upload_token = secrets.token_urlsafe(24)
     accepted_at = datetime.now(timezone.utc).isoformat()
     doc = {
-        "upload_token": upload_token,
+        "upload_token_hash": _sha256_token(upload_token),
         "company_name": body.company_name.strip(),
         "org_number": org_number,
         "contact_name": body.contact_name.strip(),
@@ -10279,7 +10803,9 @@ async def create_fleet_application_draft(body: FleetApplicationDraftRequest, req
         "contact_phone": body.contact_phone.strip(),
         "license_count": int(body.license_count),
         "vehicle_count": int(body.vehicle_count),
-        "bank_account": bank_account,
+        # P1/H7: full account is never stored from public intake; the owner
+        # completes bank/KYC in the authenticated Fleet portal / Stripe.
+        **_bank_account_fields(bank_account),
         "notes": (body.notes or "").strip(),
         "accepted_terms_at": accepted_at,
         "legal_version": CURRENT_LEGAL_VERSION,
@@ -10294,7 +10820,7 @@ async def create_fleet_application_draft(body: FleetApplicationDraftRequest, req
 @api.post("/fleet-applications/submit")
 async def submit_fleet_application(body: FleetApplicationSubmitRequest, request: Request):
     await _enforce_rate_limit(request, "fleet-application-submit", 30, 3600)
-    app_doc = await db.fleet_applications.find_one({"upload_token": body.upload_token})
+    app_doc = await _find_by_token(db.fleet_applications, "upload_token_hash", "upload_token", body.upload_token)
     if not app_doc:
         raise HTTPException(status_code=404, detail="Søknad ikke funnet")
     if app_doc.get("status") not in ("draft",):
@@ -10303,7 +10829,7 @@ async def submit_fleet_application(body: FleetApplicationSubmitRequest, request:
         org_number = normalize_org_number(app_doc.get("org_number"))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
-    await _ensure_no_duplicate_fleet_application(org_number, exclude_token=body.upload_token)
+    await _ensure_no_duplicate_fleet_application(org_number, exclude_id=app_doc["_id"])
     required = {"firmaattest", "loyvebevis", "vognkort", "forsikring", "bank"}
     missing = [
         k for k in required
@@ -10312,7 +10838,7 @@ async def submit_fleet_application(body: FleetApplicationSubmitRequest, request:
     ]
     if missing:
         raise HTTPException(status_code=400, detail=f"Mangler dokumenter: {', '.join(missing)}")
-    if not str(app_doc.get("bank_account") or "").strip():
+    if not _bank_registered(app_doc):
         raise HTTPException(status_code=400, detail="Bankkonto må være registrert før søknaden kan sendes inn")
     if int(app_doc.get("license_count") or 0) < 1 or int(app_doc.get("vehicle_count") or 0) < 1:
         raise HTTPException(status_code=400, detail="Antall løyver og biler må være registrert før innsending")
@@ -10323,22 +10849,27 @@ async def submit_fleet_application(body: FleetApplicationSubmitRequest, request:
     now = datetime.now(timezone.utc)
     try:
         await db.rate_limit_buckets.find_one_and_update({"_id": lease_id,
-            "$or": [{"expires_at": {"$lt": now}}, {"owner_token": body.upload_token}]},
-            {"$set": {"owner_token": body.upload_token, "expires_at": now + timedelta(minutes=2)}},
+            "$or": [{"expires_at": {"$lt": now}}, {"owner_token": _sha256_token(body.upload_token)}]},
+            {"$set": {"owner_token": _sha256_token(body.upload_token), "expires_at": now + timedelta(minutes=2)}},
             upsert=True, return_document=True)
     except DuplicateKeyError:
         raise HTTPException(409, "En søknad for virksomheten behandles allerede. Prøv igjen.") from None
     try:
-        await _ensure_no_duplicate_fleet_application(org_number, exclude_token=body.upload_token)
+        await _ensure_no_duplicate_fleet_application(org_number, exclude_id=app_doc["_id"])
+        # Legacy plaintext bank_account (pre-P1 drafts) is reduced to last4
+        # at submit; the full account is collected in Fleet portal/Stripe.
+        bank_fields = _bank_account_fields(app_doc.get("bank_account")) if app_doc.get("bank_account") else {}
         changed = await db.fleet_applications.update_one(
-            {"upload_token": body.upload_token, "status": "draft"},
+            {"_id": app_doc["_id"], "status": "draft"},
             {"$set": {"documents": body.documents, "org_number": org_number,
-                "status": "pending", "submitted_at": datetime.now(timezone.utc).isoformat()}},
+                "status": "pending", "submitted_at": datetime.now(timezone.utc).isoformat(),
+                **bank_fields},
+             "$unset": {"upload_token": "", **({"bank_account": ""} if bank_fields else {})}},
         )
         if changed.modified_count != 1:
             raise HTTPException(409, "Søknaden er allerede sendt inn")
     finally:
-        await db.rate_limit_buckets.delete_one({"_id": lease_id, "owner_token": body.upload_token})
+        await db.rate_limit_buckets.delete_one({"_id": lease_id, "owner_token": _sha256_token(body.upload_token)})
     # Notify superadmin(s)
     superadmins = db.users.find({"role": "superadmin"})
     async for sa in superadmins:
@@ -10349,6 +10880,11 @@ async def submit_fleet_application(body: FleetApplicationSubmitRequest, request:
 
 
 def _fleet_application_notify_html(company: str, contact: str, org: str) -> str:
+    # Currently unused (admin notice goes via queue_confirmation); escaped
+    # regardless so reviving it cannot reintroduce HTML injection.
+    company = html_escape.escape(str(company or ""))
+    contact = html_escape.escape(str(contact or ""), quote=True)
+    org = html_escape.escape(str(org or ""))
     return f"""
     <div style="font-family:'Segoe UI',Arial,sans-serif;background:#0c1216;color:#e8e0d0;padding:32px;border-radius:16px;max-width:520px;margin:auto;">
       <div style="font-weight:700;font-size:26px;letter-spacing:0.5px;">KJ<span style="color:#c9a15b">A</span>PP</div>
@@ -10373,7 +10909,7 @@ async def superadmin_list_applications(status: Optional[str] = None, current=Dep
         # Strip large document payload, keep counts
         docs = a.get("documents") or {}
         a["documents_count"] = len(docs)
-        out.append(a)
+        out.append(_sanitize_fleet_application(a))
     return {"applications": out}
 
 
@@ -10386,7 +10922,7 @@ async def superadmin_get_application(app_id: str, current=Depends(require_supera
     if not a:
         raise HTTPException(status_code=404, detail="Søknad ikke funnet")
     a["id"] = str(a["_id"]); a.pop("_id", None)
-    return a
+    return _sanitize_fleet_application(a)
 
 
 @api.post("/superadmin/fleet-applications/{app_id}/approve")
@@ -10407,14 +10943,17 @@ async def superadmin_approve_application(app_id: str, body: FleetApplicationDeci
         if not isinstance((app_doc.get("documents") or {}).get(k), dict)
         or not str((app_doc.get("documents") or {}).get(k, {}).get("path") or "").strip()
     ]
-    if missing_docs or not str(app_doc.get("bank_account") or "").strip():
+    if missing_docs or not _bank_registered(app_doc):
         raise HTTPException(
             status_code=409,
             detail="Søknaden kan ikke godkjennes før alle dokumenter og bankkonto er registrert",
         )
     owner_email = app_doc.get("contact_email")
     owner = await db.users.find_one({"email": owner_email})
-    await _validate_fleet_application_uploads(app_doc.get("upload_token"), app_doc.get("documents") or {})
+    await _validate_fleet_application_uploads(
+        app_doc.get("upload_token"), app_doc.get("documents") or {},
+        application_token_hash=app_doc.get("upload_token_hash") or (
+            _sha256_token(app_doc["upload_token"]) if app_doc.get("upload_token") else None))
     if owner and (owner.get("role") not in (None, "user", "customer", "fleet_owner")
                   or owner.get("disabled") or owner.get("fleet_id")):
         raise HTTPException(409, "Kontaktkontoen har allerede en annen rolle eller flåte. Avklar eierkonto før godkjenning.")
@@ -10456,7 +10995,12 @@ async def superadmin_approve_application(app_id: str, body: FleetApplicationDeci
             "contact_name": app_doc.get("contact_name", ""),
             "contact_email": owner_email,
             "contact_phone": app_doc.get("contact_phone", ""),
-            "bank_account": app_doc.get("bank_account", ""),
+            # Only last4/registered carry over; full bank/KYC is completed
+            # by the owner in the authenticated Fleet portal / Stripe.
+            **(_bank_account_fields(app_doc.get("bank_account")) if app_doc.get("bank_account") else {
+                "bank_account_last4": app_doc.get("bank_account_last4", ""),
+                "bank_account_registered": bool(app_doc.get("bank_account_registered")),
+            }),
             "license_count": app_doc.get("license_count", 0),
             "vehicle_count": app_doc.get("vehicle_count", 0),
         }
@@ -10472,7 +11016,8 @@ async def superadmin_approve_application(app_id: str, body: FleetApplicationDeci
                 "review_notes": body.review_notes or "",
                 "fleet_id": fleet_id,
                 "fleet_owner_user_id": owner_id,
-            }},
+                **(_bank_account_fields(app_doc.get("bank_account")) if app_doc.get("bank_account") else {}),
+            }, "$unset": {"upload_token": "", "bank_account": ""}},
         )
         if completed.modified_count != 1:
             raise HTTPException(409, "Søknadens status endret seg under godkjenning. Kontroller flåten i admin.")
@@ -10562,26 +11107,58 @@ def _driver_invite_url(token: str) -> str:
     return f"{base}/driver-signup/{token}"
 
 
-def _driver_invite_result(invite: dict) -> dict:
-    result = {k: v for k, v in invite.items() if k != "_id"}
-    result["invite_url"] = _driver_invite_url(invite["token"])
+def _driver_invite_result(invite: dict, plain_token: str = None) -> dict:
+    """Public invite shape. Token/hash/claim never leave the server; the
+    invite_url (containing the plaintext) is included only when the caller
+    just created or rotated the token, i.e. exactly once."""
+    result = {k: v for k, v in invite.items()
+              if k not in ("_id", "token", "token_hash", "claim_id", "claim_expires_at")}
+    if invite.get("_id") is not None:
+        result["id"] = str(invite["_id"])
+    if plain_token:
+        result["invite_url"] = _driver_invite_url(plain_token)
     result["email_status"] = ("sent" if invite.get("email_sent") else
                               "not_requested" if not invite.get("email") else
                               "not_configured" if not os.environ.get("SENDGRID_API_KEY", "").strip() else "failed")
     return result
 
 
-async def _deliver_driver_invite(invite: dict) -> dict:
+async def _deliver_driver_invite(invite: dict, plain_token: str = None) -> dict:
+    """Send the invite email. Without a plaintext (resend / delivery retry)
+    the token is rotated first, since only its hash is stored; documents
+    already uploaded against the old token are re-pointed to the new hash.
+    The new plaintext is returned once, in invite_url, and via email."""
+    if not plain_token:
+        old_plain = invite.get("token")
+        old_hash = invite.get("token_hash") or (_sha256_token(old_plain) if old_plain else None)
+        plain_token = secrets.token_urlsafe(24)
+        rotated = await db.driver_invites.update_one(
+            {"_id": invite["_id"], "used": False},
+            {"$set": {"token_hash": _sha256_token(plain_token)},
+             "$unset": {"token": ""}},
+        )
+        if rotated.modified_count != 1:
+            raise HTTPException(status_code=410, detail="Invitasjon allerede brukt")
+        invite["token_hash"] = _sha256_token(plain_token)
+        invite.pop("token", None)
+        if old_hash:
+            await db.uploaded_files.update_many(
+                {"$or": [{"invite_token_hash": old_hash},
+                         {"invite_token": old_plain}] if old_plain else
+                        [{"invite_token_hash": old_hash}]},
+                {"$set": {"invite_token_hash": _sha256_token(plain_token)},
+                 "$unset": {"invite_token": ""}},
+            )
     sent = False
     if invite.get("email"):
         sent = await asyncio.to_thread(
             send_email, invite["email"], "Invitasjon: Registrer deg som sjåfør",
             email_driver_invite_html(invite.get("car", ""), invite.get("plate", ""),
-                                     _driver_invite_url(invite["token"]), invite.get("note", "")),
+                                     _driver_invite_url(plain_token), invite.get("note", "")),
         )
     invite["email_sent"] = bool(sent)
-    await db.driver_invites.update_one({"token": invite["token"]}, {"$set": {"email_sent": bool(sent)}})
-    return _driver_invite_result(invite)
+    await db.driver_invites.update_one({"_id": invite["_id"]}, {"$set": {"email_sent": bool(sent)}})
+    return _driver_invite_result(invite, plain_token)
 
 
 @api.post("/fleet/driver-invites")
@@ -10616,7 +11193,7 @@ async def fleet_create_driver_invite(body: DriverInviteRequest, request: Request
     canonical_plate = str(vehicle.get("plate") or "").strip().upper()
     canonical_type = vehicle.get("vehicle_type") or "ai-first"
     doc = {
-        "token": token,
+        "token_hash": _sha256_token(token),
         "vehicle_id": str(vehicle["_id"]),
         "car": canonical_car,
         "plate": canonical_plate,
@@ -10633,19 +11210,26 @@ async def fleet_create_driver_invite(body: DriverInviteRequest, request: Request
         "email_sent": False,
     }
     await db.driver_invites.insert_one(doc)
-    return await _deliver_driver_invite(doc)
+    return await _deliver_driver_invite(doc, token)
 
 
-@api.post("/fleet/driver-invites/{token}/resend")
-async def fleet_resend_driver_invite(token: str, request: Request, current=Depends(require_fleet_owner)):
+@api.post("/fleet/driver-invites/{invite_id}/resend")
+async def fleet_resend_driver_invite(invite_id: str, request: Request, current=Depends(require_fleet_owner)):
+    """Resend by invite id (list responses no longer carry the token).
+    Rotates the token: the previous link stops working, the new plaintext
+    goes out by email and is returned once in invite_url."""
     await _enforce_rate_limit(request, "fleet-invite-resend", 10, 3600)
     fleet_id = (await db.users.find_one({"_id": ObjectId(current["id"])}) or {}).get("fleet_id")
     if not fleet_id:
         raise HTTPException(403, "Du er ikke tilknyttet en flåte")
-    invite = await db.driver_invites.find_one({"token": token, "fleet_id": fleet_id})
+    try:
+        invite_oid = ObjectId(str(invite_id))
+    except (InvalidId, TypeError):
+        raise HTTPException(404, "Invitasjon ikke funnet")
+    invite = await db.driver_invites.find_one({"_id": invite_oid, "fleet_id": fleet_id})
     if not invite:
         raise HTTPException(404, "Invitasjon ikke funnet")
-    await get_driver_invite(token)
+    await _validate_driver_invite_doc(invite)
     if not invite.get("email"):
         raise HTTPException(400, "Invitasjonen mangler e-postadresse. Del lenken direkte.")
     return await _deliver_driver_invite(invite)
@@ -11271,17 +11855,24 @@ async def admin_documents(scope: Optional[str] = None, q: Optional[str] = None, 
         filt["$or"] = [{"original_filename": rx}, {"scope": rx}]
     page, page_size, skip = _page_params(page, page_size)
     total = await db.uploaded_files.count_documents(filt)
-    raw, owner_ids, app_tokens, vehicle_ids = [], [], [], []
+    raw, owner_ids, app_hashes, vehicle_ids = [], [], [], []
     async for f in db.uploaded_files.find(filt).sort("created_at", -1).skip(skip).limit(page_size):
         raw.append(f)
         owner_ids.append(f.get("owner_user_id"))
-        if f.get("application_token"): app_tokens.append(f["application_token"])
+        if f.get("application_token_hash"): app_hashes.append(f["application_token_hash"])
+        elif f.get("application_token"): app_hashes.append(_sha256_token(f["application_token"]))
         if f.get("vehicle_id"): vehicle_ids.append(f["vehicle_id"])
     owners = await _users_by_ids(owner_ids)
     app_names = {}
-    if app_tokens:
-        async for a in db.fleet_applications.find({"upload_token": {"$in": list(set(app_tokens))}}, {"company_name": 1, "upload_token": 1}):
-            app_names[a.get("upload_token")] = a.get("company_name")
+    if app_hashes:
+        async for a in db.fleet_applications.find(
+                {"$or": [{"upload_token_hash": {"$in": list(set(app_hashes))}},
+                         {"upload_token": {"$exists": True}}]},
+                {"company_name": 1, "upload_token": 1, "upload_token_hash": 1}):
+            key = a.get("upload_token_hash") or (
+                _sha256_token(a["upload_token"]) if a.get("upload_token") else None)
+            if key in app_hashes:
+                app_names[key] = a.get("company_name")
     vehicle_names = {}
     if vehicle_ids:
         vehicle_object_ids = []
@@ -11314,7 +11905,8 @@ async def admin_documents(scope: Optional[str] = None, q: Optional[str] = None, 
         scope_name = f.get("scope")
         vehicle_id = f.get("vehicle_id")
         owner_type = "vehicle" if scope_name == "fleet-vehicle-docs" else "driver" if scope_name == "driver-docs" else "fleet" if scope_name == "fleet-applications" else "user"
-        owner_name = vehicle_names.get(vehicle_id) if owner_type == "vehicle" else (o.get("name") or app_names.get(f.get("application_token")))
+        owner_name = vehicle_names.get(vehicle_id) if owner_type == "vehicle" else (o.get("name") or app_names.get(
+            f.get("application_token_hash") or (_sha256_token(f["application_token"]) if f.get("application_token") else None)))
         out.append({
             "id": f.get("id") or str(f["_id"]),
             "filename": f.get("original_filename"), "content_type": f.get("content_type"),

@@ -66,7 +66,9 @@ export type FleetMe = {
   contact_name?: string;
   contact_email?: string;
   contact_phone?: string;
-  bank_account?: string;
+  bank_account?: string; // masked display value only (•••• •• last4)
+  bank_account_last4?: string;
+  bank_account_registered?: boolean;
   commission_rate?: number;
   created_at?: string;
   status?: string;
@@ -248,7 +250,8 @@ export type DriverInvite = {
   email_status?: 'sent' | 'failed' | 'not_configured' | 'not_requested';
   vehicle_access_mode?: 'assigned' | 'all';
   id?: string;
-  token: string;
+  // No token: list responses never carry it. invite_url is returned once,
+  // on create/resend (resend rotates the token).
   vehicle_id?: string;
   car?: string;
   plate?: string;
@@ -320,7 +323,7 @@ export const api = {
   invites: (): Promise<{ invites: DriverInvite[] }> => http.get('/fleet/driver-invites').then((r) => r.data),
   setVehicleAccess: (id: string, mode: 'assigned' | 'selected' | 'all', vehicle_ids: string[]) =>
     http.put(`/fleet/drivers/${id}/vehicle-access`, { mode, vehicle_ids }).then((r) => r.data),
-  resendInvite: (token: string) => http.post(`/fleet/driver-invites/${token}/resend`).then((r) => r.data),
+  resendInvite: (inviteId: string) => http.post(`/fleet/driver-invites/${inviteId}/resend`).then((r) => r.data),
   createInvite: (body: { vehicle_id: string; email?: string; note?: string; vehicle_access_mode?: 'assigned' | 'all' }) =>
     http.post('/fleet/driver-invites', body).then((r) => r.data),
   exportMonthly: (year: number, month: number) =>
